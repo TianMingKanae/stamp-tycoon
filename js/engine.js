@@ -3,10 +3,12 @@
 import { MAPS, N, CORNER, PROPS, GROUPS, RESORTS, LINES, lineOf } from './maps.js';
 import { CHAR } from './characters.js';
 
-export const START_CASH = 1800, SALARY = 250, BAIL = 80, FARE = 50, MAX_ENERGY = 8, JAIL_TURNS = 3;
+export const START_CASH = 10000, SALARY = 2000, BAIL = 400, FARE = 300, MAX_ENERGY = 8, JAIL_TURNS = 3;
 export const LEVEL_NAMES = ['空地', '民宿', '旅館', '飯店', '地標'];
 const INVEST = [1, 1.6, 2.5, 3.7, 5.2];     // 累計投入 / 地價
-const TOLL = [0.4, 1.1, 2.3, 4.2, 7];     // 過路費 / 地價
+export const TOLL_RATE = [0.4, 0.55, 0.7, 0.85, 1]; // 過路費 / 累計投入，順序同 LEVEL_NAMES
+const RESORT_TOLL = 0.3;                          // 景點過路費 / 售價，每多一處加倍
+export const STEAL_MAX = 500;
 const SELL_RATE = 0.6;
 export const AIMS = { low: [2, 5], mid: [6, 8], high: [9, 12] };
 export const CARD_IDS = ['gift', 'fine', 'birthday', 'repair', 'quake', 'energy', 'upgrade', 'pass', 'half', 'start', 'jail', 'fest', 'station', 'fwd', 'back'];
@@ -18,7 +20,7 @@ export const COMMON_CARDS = {
 };
 export const cardText = (map, id) => MAPS[map].cards[id] || COMMON_CARDS[id];
 
-const r10 = x => Math.max(1, Math.round(x));
+const r10 = x => Math.max(10, Math.round(x / 10) * 10); // 金額取到十萬
 export function rand(s) { // mulberry32
   s.rng = (s.rng + 0x6d2b79f5) | 0;
   let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);
@@ -44,9 +46,9 @@ export function toll(s, i, level) {
   const t = s.tiles[i], def = tileOf(s, i);
   if (!t || t.dark > 0) return 0;
   let v;
-  if (def.kind === 'resort') v = 60 * surge(s) * 2 ** (RESORTS.filter(r => s.tiles[r]?.o === t.o).length - 1);
+  if (def.kind === 'resort') v = landPrice(s, i) * RESORT_TOLL * 2 ** (RESORTS.filter(r => s.tiles[r]?.o === t.o).length - 1);
   else {
-    v = landPrice(s, i) * TOLL[level ?? t.l];
+    const l = level ?? t.l; v = landPrice(s, i) * INVEST[l] * TOLL_RATE[l];
     if (ownsGroup(s, t.o, def.group)) v *= 2;
     if (bloomGroup(s) === def.group) v *= 1.5;
   }
@@ -184,14 +186,14 @@ function walk(s, ev, p, steps) {
   ev.push({ t: 'move', p, path });
   if (dir > 0 && path.includes(0)) salary(s, ev, p);
   if (me.char === 'thief' && dir > 0) for (const q of bumps) {
-    const x = Math.min(90, Math.floor(s.players[q].cash * 0.06));
+    const x = Math.min(STEAL_MAX, Math.floor(s.players[q].cash * 0.06));
     if (x > 0) { passive(ev, p); cash(s, ev, q, -x, 'steal'); cash(s, ev, p, x, 'steal'); }
   }
 }
 function salary(s, ev, p) {
   const me = s.players[p]; me.laps++;
   const b = me.char === 'banker'; if (b) passive(ev, p);
-  cash(s, ev, p, Math.round(SALARY * (b ? 1.5 : 1)), 'salary');
+  cash(s, ev, p, Math.round(SALARY * (b ? 1.2 : 1)), 'salary');
 }
 function jumpTo(s, ev, p, i, pay = true) {
   const me = s.players[p], lap = i <= me.pos;
@@ -288,10 +290,10 @@ function drawCard(s, ev, p) {
   const me = s.players[p], id = CARD_IDS[Math.floor(rand(s) * CARD_IDS.length)];
   ev.push({ t: 'card', p, id });
   switch (id) {
-    case 'gift': return cash(s, ev, p, 150, 'card');
-    case 'fine': return push1(s, { k: 'pay', p, to: -1, amt: 80, why: 'card' });
-    case 'birthday': return next(s, ...alive(s).filter(q => q !== p).map(q => ({ k: 'pay', p: q, to: p, amt: 50, why: 'card' })));
-    case 'repair': { const lv = propsOf(s, p).reduce((a, i) => a + s.tiles[i].l, 0); if (lv) push1(s, { k: 'pay', p, to: -1, amt: lv * 15, why: 'card' }); return; }
+    case 'gift': return cash(s, ev, p, 1000, 'card');
+    case 'fine': return push1(s, { k: 'pay', p, to: -1, amt: 400, why: 'card' });
+    case 'birthday': return next(s, ...alive(s).filter(q => q !== p).map(q => ({ k: 'pay', p: q, to: p, amt: 300, why: 'card' })));
+    case 'repair': { const lv = propsOf(s, p).reduce((a, i) => a + s.tiles[i].l, 0); if (lv) push1(s, { k: 'pay', p, to: -1, amt: lv * 80, why: 'card' }); return; }
     case 'quake': {
       const list = PROPS.filter(i => s.tiles[i] && s.tiles[i].o !== p && tileOf(s, i).kind === 'city' && s.tiles[i].l > 0 && s.tiles[i].l < 4);
       if (list.length) ask(s, 'pick', p, { why: 'quake', list }); return;

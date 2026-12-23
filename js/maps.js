@@ -12,8 +12,8 @@ const LAYOUT = [
   'station', 'c6', 'c6', 'r', 'c7', '?', '$', 'c7',
 ];
 
-const PRICES = [60, 70, 90, 100, 110, 130, 140, 150, 170, 180, 200, 210, 220, 240, 250, 280, 290, 330, 360];
-export const RESORT_PRICE = 200;
+const PRICES = [300, 350, 450, 500, 550, 650, 700, 750, 850, 900, 1000, 1050, 1100, 1200, 1250, 1400, 1450, 1650, 1800];
+export const RESORT_PRICE = 1000;
 
 // 組別色帶
 export const GROUP_COLORS = ['#8d6e63', '#4fb3d9', '#e07fb0', '#f0913a', '#d9473f', '#e9c62f', '#3fa564', '#2f56b0'];

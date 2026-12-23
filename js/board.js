@@ -11,7 +11,10 @@ import { h, $ } from './dom.js';
 const cell = i => (i <= 8 ? [9, 9 - i] : i <= 16 ? [17 - i, 1] : i <= 24 ? [1, i - 15] : [i - 23, 9]);
 const mid = k => (k === 1 ? 7.5 : k === 9 ? 92.5 : 15 + (k - 2) * 10 + 5);
 const side = i => (i % 8 === 0 ? 'c' : ['b', 'l', 't', 'r'][Math.floor(i / 8)]);
-const wan = n => n.toLocaleString('en-US');
+const num = n => n.toLocaleString('en-US');
+// 金額：wan 是完整寫法，brief 給棋盤格子、飄字這些小地方
+const wan = n => { const y = Math.floor(n / 10000), r = n % 10000; return y ? `${num(y)} 億${r ? ' ' + num(r) + ' 萬' : ''}` : num(r) + ' 萬'; };
+const brief = n => (n < 10000 ? num(n) : `${+(n / 10000).toFixed(n < 1e5 ? 2 : 1)}億`);
 
 export class Board {
   constructor({ onTile, onPlayers, speed }) { Object.assign(this, { onTile, onPlayers, speed }); this.queue = []; this.busy = false; this.marks = new Set(); }
@@ -32,7 +35,7 @@ export class Board {
     const sea = h('div', { class: 'sea' });
     sea.innerHTML = `<svg viewBox="0 0 600 600" aria-hidden="true"><path class="land" d="${g.d}"/>${Object.entries(g.pins).map(([i, [x, y]]) => `<g class="pin" data-i="${i}" transform="translate(${x} ${y})"><circle r="7"/><path d="M0-15l4.4 9.2 10 1.4-7.2 7 1.8 10L0 7.8l-9 4.8 1.8-10-7.2-7 10-1.4z"/></g>`).join('')}</svg>`;
     this.pins = Object.fromEntries([...sea.querySelectorAll('.pin')].map(e => [e.dataset.i, e]));
-    this.el = h('div', { class: 'board' }, ...this.tiles, h('div', { class: 'mid' }, sea, h('div', { class: 'hud' }, this.dice, this.cap)), h('div', { class: 'tokens' }, ...this.tokens), this.stage);
+    this.el = h('div', { class: 'board' }, ...this.tiles, h('div', { class: 'mid' }, sea, h('div', { class: 'hud' }, this.dice, this.cap)), this.reach = h('div', { class: 'reach', 'aria-hidden': 'true' }), h('div', { class: 'tokens' }, ...this.tokens), this.stage);
     this.sync(s); return this.el;
   }
   sync(s) { this.v = structuredClone(s); this.paint(); }
@@ -41,12 +44,12 @@ export class Board {
     const v = this.v, d = this.map.tiles[i], t = v.tiles[i], el = this.tiles[i]; if (d.price === undefined) return;
     const own = !!t; el.classList.toggle('own', own); el.style.setProperty('--ink', own ? INKS[t.o] : '');
     el.classList.toggle('mark', own && t.l === 4);
-    $('.pr', el).textContent = own ? (t.dark ? '停電' : wan(toll(v, i))) : wan(landPrice(v, i));
+    $('.pr', el).textContent = own ? (t.dark ? '停電' : brief(toll(v, i))) : brief(landPrice(v, i));
     $('.lv', el).innerHTML = own ? (t.l && d.kind === 'city' ? LEVEL_ART[t.l] : `<i>${MARKS[t.o]}</i>`) : '';
     el.classList.toggle('dark', !!t?.dark);
     const fx = []; if (v.fest.i === i) fx.push(`×${v.fest.m}`); if (v.market === i) fx.push('夜市'); if (d.kind === 'city' && bloomGroup(v) === d.group) fx.push('櫻');
     $('.fx', el).textContent = fx[0] || ''; el.classList.toggle('hot', fx.length > 0);
-    el.setAttribute('aria-label', `${d.name}，${own ? `${v.players[t.o].name} 的${d.kind === 'city' ? LEVEL_NAMES[t.l] : '景點'}，過路費 ${toll(v, i)} 萬` : `地價 ${landPrice(v, i)} 萬`}`);
+    el.setAttribute('aria-label', `${d.name}，${own ? `${v.players[t.o].name} 的${d.kind === 'city' ? LEVEL_NAMES[t.l] : '景點'}，過路費 ${wan(toll(v, i))}` : `地價 ${wan(landPrice(v, i))}`}`);
     const pin = this.pins[i]; pin.style.color = own ? INKS[t.o] : ''; pin.setAttribute('class', `pin${own ? ' own l' + t.l : ''}`);
   }
   place() {
@@ -60,6 +63,15 @@ export class Board {
     });
   }
   setTargets(list) { this.tiles.forEach((e, i) => e.classList.toggle('target', !!list?.includes(i))); this.el.classList.toggle('aiming', !!list); }
+  // 標出從 pos 擲出 2～12 點會停的格子；near 判斷哪些點數要加強顯示
+  setReach(pos, sums = [], near = () => true) {
+    const at = new Map(sums.map(n => [(pos + n) % this.tiles.length, n]));
+    this.tiles.forEach((e, i) => { const n = at.get(i); e.classList.toggle('can', n !== undefined); e.classList.toggle('near', n !== undefined && near(n)); });
+    this.reach.replaceChildren(...[...at].map(([i, n]) => {
+      const [r, c] = cell(i), e = h('b', { class: near(n) ? 'near' : '' }, String(n)); // 貼在格子靠棋盤內側的邊上
+      const k = i % 8 ? 15.8 : 12.8, at = v => (v === 1 ? k : v === 9 ? 100 - k : mid(v)); e.style.left = `${at(c)}%`; e.style.top = `${at(r)}%`; return e;
+    }));
+  }
   focusTile(i) { Object.entries(this.pins).forEach(([k, e]) => e.classList.toggle('here', +k === i)); }
 
   // ── 演出 ──
@@ -95,7 +107,7 @@ export class Board {
       case 'cash': {
         P.cash += e.d; this.onPlayers(v); this.float(e.p, e.d); sfx(e.d > 0 ? 'gain' : 'lose');
         const w = { salary: '領薪水', toll: '付過路費', tax: '繳稅', steal: '被摸走', bail: '付脫困費', fare: '買車票', fans: '粉絲買單', sell: '賣地', buy: '', takeover: '收購', card: '' }[e.why];
-        if (w && (e.d < 0 || ['salary', 'fans', 'sell'].includes(e.why))) this.say(`${nm} ${w} ${wan(Math.abs(e.d))} 萬`); break;
+        if (w && (e.d < 0 || ['salary', 'fans', 'sell'].includes(e.why))) this.say(`${nm} ${w} ${wan(Math.abs(e.d))}`); break;
       }
       case 'tile': {
         const was = v.tiles[e.i]; v.tiles[e.i] = e.o < 0 ? null : { o: e.o, l: e.l, dark: was?.o === e.o ? was.dark : 0 };
@@ -138,4 +150,4 @@ export class Board {
   }
   banner(a, b, ink) { const e = this.show('banner', h('b', {}, a), h('span', {}, b)); if (ink) e.style.setProperty('--ink', ink); this.say(`${a}，${b}`); }
 }
-export { surge, lastCall, wan };
+export { surge, lastCall, wan, brief };

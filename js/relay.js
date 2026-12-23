@@ -2,12 +2,13 @@
 // 內容用房號推導出的金鑰做 AES-GCM 加密，中繼站只看得到亂碼。
 import { Mqtt } from './mqtt.js';
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const VER = 'stamp-tycoon/v2/'; // 規則數值改動時加一，新舊版本才不會進到同一間房
 const enc = new TextEncoder(), dec = new TextDecoder();
 const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 
 export async function openRelay(code, { onMessage, onStatus, brokers = BROKERS }) {
-  const key = await crypto.subtle.importKey('raw', await sha('stamp-tycoon/v1/key/' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const topic = 'stamp-tycoon/v1/' + [...(await sha('stamp-tycoon/v1/topic/' + code)).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', await sha(VER + 'key/' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const topic = VER + [...(await sha(VER + 'topic/' + code)).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('');
   const seen = new Set(); let chain = Promise.resolve(), out = Promise.resolve();
   const recv = data => {
     if (data.length < 29) return;

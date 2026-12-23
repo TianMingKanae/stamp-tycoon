@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, apply, toll, propsOf, skillTargets, START_CASH, SALARY } from '../js/engine.js';
+import { createGame, apply, toll, propsOf, skillTargets, START_CASH, SALARY, invested } from '../js/engine.js';
 import { chooseAction } from '../js/ai.js';
 import { CHARS } from '../js/characters.js';
 import { MAPS, MAP_IDS, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
@@ -61,7 +61,7 @@ test('過路費：湊齊色組加倍、慶典、停電', () => {
 
 test('地圖特殊規則：夜市、櫻花、房市、末班車', () => {
   const s = two(); give(s, 4, 1); const b = toll(s, 4); s.market = 4; assert.equal(toll(s, 4), b * 2);
-  const j = two('granny', 'banker', { map: 'jp' }); give(j, 4, 1); const c = toll(j, 4); j.round = 2; assert.equal(toll(j, 4), 90 * 0.4 * 1.5); assert.ok(toll(j, 4) > c);
+  const j = two('granny', 'banker', { map: 'jp' }); give(j, 4, 1); const c = toll(j, 4); j.round = 2; assert.equal(toll(j, 4), 450 * 0.4 * 1.5); assert.ok(toll(j, 4) > c);
   const k = two('granny', 'banker', { map: 'kr' }); give(k, 31, 1); const d = toll(k, 31); k.round = 5; assert.ok(toll(k, 31) > d);
   s.market = -1; s.round = 21; assert.equal(toll(s, 4), b * 1.5);
 });
@@ -83,7 +83,7 @@ test('付不出來要賣地，賣光還不夠就破產', () => {
   apply(s, { type: 'pass' });
   assert.equal(s.pending.type, 'sell'); apply(s, { type: 'sell', i: 1 });
   assert.equal(s.tiles[1], null); assert.equal(s.players[1].cash, START_CASH + 50);
-  s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; s.queue = [{ k: 'pay', p: 0, to: 1, amt: 5000, why: 'toll' }];
+  s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; s.queue = [{ k: 'pay', p: 0, to: 1, amt: 50000, why: 'toll' }];
   apply(s, { type: 'pass' }); assert.deepEqual(s.win, { p: 1, kind: 'last' });
 });
 
@@ -106,9 +106,14 @@ test('車掌指定點數一定開出該點數', () => {
   }
 });
 
-test('經過起點領薪水，併購總監多 50%', () => {
+test('開局一億；沒有加成時，過路費是總造價的 40% 到 100%', () => {
+  const s = two(); assert.equal(s.players[0].cash, 10000);
+  [0.4, 0.55, 0.7, 0.85, 1].forEach((r, l) => { give(s, 31, 1, l); assert.ok(Math.abs(toll(s, 31) - invested(s, 31) * r) <= 10); });
+});
+
+test('經過起點領薪水，併購總監多 20%', () => {
   const s = two('banker', 'granny'); s.players[0].pos = 30; s.players[0].total = 4; const c = s.players[0].cash;
-  const ev = apply(s, { type: 'roll' }); assert.ok(ev.some(e => e.why === 'salary' && e.d === SALARY * 1.5)); assert.ok(s.players[0].cash >= c);
+  const ev = apply(s, { type: 'roll' }); assert.ok(ev.some(e => e.why === 'salary' && e.d === SALARY * 1.2)); assert.ok(s.players[0].cash >= c);
 });
 
 test('強敵明顯勝過輕鬆', () => {
