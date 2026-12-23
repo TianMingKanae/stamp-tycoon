@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, apply, toll, propsOf, skillTargets, START_CASH, SALARY } from '../js/engine.js';
+import { chooseAction } from '../js/ai.js';
+import { CHARS } from '../js/characters.js';
+import { MAPS, MAP_IDS, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
+import { GEO } from '../js/geo.js';
+
+const two = (a = 'granny', b = 'banker', o = {}) => createGame({ map: 'tw', seed: 1, players: [{ name: 'A', char: a }, { name: 'B', char: b }], ...o });
+const give = (s, i, o, l = 0) => { s.tiles[i] = { o, l, dark: 0 }; };
+
+test('三張地圖格局完整，名稱不重複，都有地圖座標', () => {
+  assert.deepEqual(MAP_IDS, ['tw', 'jp', 'kr']);
+  for (const m of Object.values(MAPS)) {
+    assert.equal(m.tiles.length, 32);
+    const names = PROPS.map(i => m.tiles[i].name);
+    assert.equal(new Set(names).size, 23);
+    for (const i of PROPS) { assert.ok(m.tiles[i].name && GEO[m.id].pins[i]); if (m.tiles[i].kind === 'city') assert.ok(m.tiles[i].mark); }
+  }
+  assert.equal(GROUPS.flat().length + RESORTS.length, 23);
+  assert.equal(LINES.flat().length, 23);
+});
+
+test('隨機亂按也不會壞：不變量全程成立', () => {
+  for (let g = 0; g < 240; g++) {
+    const np = 2 + g % 3;
+    const s = createGame({ map: MAP_IDS[g % 3], seed: g, players: CHARS.slice(g % 5, g % 5 + np).map(c => ({ name: c.id, char: c.id })) });
+    let k = 0;
+    while (!s.win) {
+      assert.ok(++k < 4000, '沒有無限迴圈');
+      const lv = ['easy', 'normal', 'hard'][k % 3], act = chooseAction(s, lv);
+      const json = JSON.stringify(s);
+      assert.throws(() => apply(s, { type: 'nonsense' }));
+      assert.equal(JSON.stringify(s), json, '非法動作不改變狀態');
+      const view = s.players.map(p => p.cash), ev = apply(s, act);
+      ev.filter(e => e.t === 'cash').forEach(e => { view[e.p] += e.d; });
+      s.players.forEach((p, i) => {
+        assert.ok(Number.isInteger(p.cash) && p.cash >= 0, '現金是非負整數');
+        if (!p.out) assert.equal(view[i], p.cash, '現金事件加總等於實際現金');
+        else assert.equal(propsOf(s, i).length, 0);
+        assert.ok(p.energy >= 0 && p.energy <= 8 && p.pos >= 0 && p.pos < 32);
+      });
+      s.tiles.forEach(t => t && assert.ok(!s.players[t.o].out && t.l >= 0 && t.l <= 4));
+    }
+    assert.ok(!s.players[s.win.p].out);
+  }
+});
+
+test('同一個種子、同一串動作，結果相同', () => {
+  const a = two(), b = two(); let seq = 0; const rnd = () => ((seq = (seq * 9301 + 49297) % 233280) / 233280);
+  for (let k = 0; k < 60 && !a.win; k++) { const x = chooseAction(a, 'hard', rnd); apply(a, x); apply(b, x); }
+  assert.deepEqual(a, b);
+});
+
+test('過路費：湊齊色組加倍、慶典、停電', () => {
+  const s = two(); give(s, 1, 1); const base = toll(s, 1);
+  give(s, 2, 1); assert.equal(toll(s, 1), base * 2);
+  s.fest = { i: 1, m: 3 }; assert.equal(toll(s, 1), base * 6);
+  s.tiles[1].dark = 2; assert.equal(toll(s, 1), 0);
+});
+
+test('地圖特殊規則：夜市、櫻花、房市、末班車', () => {
+  const s = two(); give(s, 4, 1); const b = toll(s, 4); s.market = 4; assert.equal(toll(s, 4), b * 2);
+  const j = two('granny', 'banker', { map: 'jp' }); give(j, 4, 1); const c = toll(j, 4); j.round = 2; assert.equal(toll(j, 4), 90 * 0.4 * 1.5); assert.ok(toll(j, 4) > c);
+  const k = two('granny', 'banker', { map: 'kr' }); give(k, 31, 1); const d = toll(k, 31); k.round = 5; assert.ok(toll(k, 31) > d);
+  s.market = -1; s.round = 21; assert.equal(toll(s, 4), b * 1.5);
+});
+
+test('三種獨佔都會立刻獲勝', () => {
+  const run = (list, kind) => {
+    const s = two(); list.slice(1).forEach(i => give(s, i, 0));
+    s.pending = { type: 'buy', p: 0, i: list[0], from: -1, opts: [{ l: 0, c: 10 }] };
+    const ev = apply(s, { type: 'buy', l: 0 });
+    assert.deepEqual(s.win, { p: 0, kind }); assert.equal(ev.at(-1).t, 'win');
+  };
+  run(LINES[3], 'line'); run(RESORTS, 'resort'); run([...GROUPS[0], ...GROUPS[3], ...GROUPS[5]], 'color');
+});
+
+test('付不出來要賣地，賣光還不夠就破產', () => {
+  const s = two('builder', 'banker'); give(s, 31, 1, 3); give(s, 1, 0, 1);
+  s.players[0].cash = 10; s.pending = null; s.queue = [{ k: 'pay', p: 0, to: 1, amt: 50, why: 'toll' }];
+  s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; // 借一個可跳過的決定來推進佇列
+  apply(s, { type: 'pass' });
+  assert.equal(s.pending.type, 'sell'); apply(s, { type: 'sell', i: 1 });
+  assert.equal(s.tiles[1], null); assert.equal(s.players[1].cash, START_CASH + 50);
+  s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; s.queue = [{ k: 'pay', p: 0, to: 1, amt: 5000, why: 'toll' }];
+  apply(s, { type: 'pass' }); assert.deepEqual(s.win, { p: 1, kind: 'last' });
+});
+
+test('每個角色的主動技能都能用，也確實扣體力', () => {
+  for (const c of CHARS) {
+    const s = two(c.id, 'granny'); s.players[0].energy = 8; s.players[1].char = 'granny';
+    give(s, 9, 0, 1); give(s, 14, 1, 2); s.n = 5;
+    const tg = skillTargets(s, 0); assert.ok(tg.length, c.id);
+    apply(s, { type: 'skill', x: tg[0] });
+    assert.equal(s.players[0].energy, 8 - c.active.cost); assert.equal(s.pending.type, 'roll');
+    assert.throws(() => apply(s, { type: 'skill', x: tg[0] }), '每回合一次');
+  }
+});
+
+test('車掌指定點數一定開出該點數', () => {
+  for (let x = 2; x <= 12; x++) for (let seed = 0; seed < 20; seed++) {
+    const s = two('conductor', 'granny', { seed }); s.players[0].energy = 8;
+    apply(s, { type: 'skill', x }); const d = apply(s, { type: 'roll' }).find(e => e.t === 'dice').d;
+    assert.equal(d[0] + d[1], x); assert.ok(d.every(v => v >= 1 && v <= 6));
+  }
+});
+
+test('經過起點領薪水，併購總監多 50%', () => {
+  const s = two('banker', 'granny'); s.players[0].pos = 30; s.players[0].total = 4; const c = s.players[0].cash;
+  const ev = apply(s, { type: 'roll' }); assert.ok(ev.some(e => e.why === 'salary' && e.d === SALARY * 1.5)); assert.ok(s.players[0].cash >= c);
+});
+
+test('強敵明顯勝過輕鬆', () => {
+  let w = 0; const G = 200;
+  for (let g = 0; g < G; g++) {
+    const h = g % 2, s = two('builder', 'builder', { seed: g });
+    while (!s.win) apply(s, chooseAction(s, s.pending.p === h ? 'hard' : 'easy'));
+    if (s.win.p === h) w++;
+  }
+  assert.ok(w > G * 0.6, `強敵勝 ${w}/${G}`);
+});
