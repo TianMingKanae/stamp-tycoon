@@ -70,6 +70,7 @@ dt{font-weight:900;font-size:.92rem}dd{margin:0 0 6px;font-size:.92rem;line-heig
 .game{--b:min(100dvh - 24px,100vw - 392px);display:grid;grid-template:"board top" auto "board players" auto "board panel" auto "board log" minmax(0,1fr)/var(--b) minmax(340px,440px);gap:10px 16px;height:100dvh;padding:12px;justify-content:center}
 .top{grid-area:top;min-width:0;display:flex;align-items:center;gap:4px;color:#fff}.round{display:grid;line-height:1.35;min-width:0}.round small{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grow{flex:1}
 .icon{flex:none;width:44px;height:44px;border:0;border-radius:12px;background:none;display:grid;place-items:center}.icon:hover{background:#fff2}.ic{width:22px;height:22px}.i-sound.off .on{display:none}.i-sound.off{opacity:.55}
+.round b{white-space:nowrap}
 .players{grid-area:players;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .player{position:relative;display:flex;gap:8px;align-items:center;background:var(--paper);border-radius:14px;padding:8px;cursor:pointer;box-shadow:inset 0 0 0 0 var(--ink);transition:box-shadow .2s;min-width:0}
 .player.now{box-shadow:inset 0 0 0 4px var(--ink)}.player.out{opacity:.55}
@@ -143,6 +144,7 @@ dt{font-weight:900;font-size:.92rem}dd{margin:0 0 6px;font-size:.92rem;line-heig
 @media(max-width:560px){
   .players{grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none}
   .player{flex-direction:column;gap:2px;padding:5px 2px;text-align:center;border-radius:11px}.player .pic{width:30px;height:30px}.info{width:100%;justify-items:center}.pn{font-size:.75rem;max-width:100%}.cash{font-size:1.02rem}.en i{width:7px;height:5px}.tags{font-size:.72rem;justify-content:center;max-height:1.3em;overflow:hidden}.pn em{display:none}.player.now{box-shadow:inset 0 0 0 3px var(--ink)}
+  .top .net:not(.off){font-size:0;margin:0 4px}
   .talk{left:4px}.float{right:auto;font-size:.95rem}.player:nth-child(4) .talk{left:auto;right:0}
   .chars .pic{width:48px;height:48px}.cols>div{padding:16px 14px}.seg{grid-template-columns:1fr;gap:4px}
   .s-c .ic{width:15px;height:15px}.s-c{padding-top:2px}
