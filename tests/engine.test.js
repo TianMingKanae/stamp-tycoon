@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, apply, toll, propsOf, skillTargets, threatsOf, worth, START_CASH, SALARY, GOLD, STOCKS, landPrice, invested } from '../js/engine.js';
+import { createGame, apply, toll, propsOf, skillTargets, threatsOf, autoSell, sellValue, worth, START_CASH, SALARY, GOLD, STOCKS, landPrice, invested } from '../js/engine.js';
 import { chooseAction } from '../js/ai.js';
 import { CHARS } from '../js/characters.js';
 import { MAPS, MAP_IDS, REGIONS, CORNER, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
@@ -154,6 +154,17 @@ test('付不出來要賣地，賣光還不夠就破產', () => {
   assert.equal(s.pending.type, 'sell'); apply(s, { type: 'sell', i: 1 });
   assert.equal(s.tiles[1], null); assert.equal(s.players[1].cash, START_CASH + 50);
   skip(s, { k: 'pay', p: 0, to: 1, amt: 50000, why: 'toll', i: 31 }); assert.deepEqual(s.win, { p: 1, kind: 'last' });
+});
+
+test('幫我選要賣的地：留住快湊齊的組，不放出讓對手獲勝的地', () => {
+  const s = two(); s.players[0].cash = 0; s.round = 10;
+  give(s, 1, 0); give(s, 2, 0); give(s, 9, 0); assert.deepEqual(autoSell(s, 0, 200), [9], '拆掉散地，不拆整組'); // 9 是 700 萬的散地，1 和 2 湊成一組
+  give(s, 31, 0, 4); LINES[3].filter(i => i !== 31).forEach(i => give(s, i, 1)); const l = autoSell(s, 0, 500); assert.ok(!l.includes(31), '賣掉 31 對手就能獨佔一排');
+  for (let g = 0; g < 300; g++) {
+    const r = two('thief', 'idol', { seed: g }); PROPS.forEach((i, k) => { if ((g * 31 + k * 17) % 5 < 2) give(r, i, 0, MAPS.tw.tiles[i].kind === 'city' ? (g + k) % 5 : 0); }); r.players[0].cash = 100;
+    const mine = propsOf(r, 0), all = 100 + mine.reduce((a, i) => a + sellValue(r, i), 0), amt = 110 + (g * 997) % (all - 110), x = autoSell(r, 0, amt), sum = x.reduce((a, i) => a + sellValue(r, i), 100);
+    assert.ok(sum >= amt && new Set(x).size === x.length && x.every(i => mine.includes(i))); assert.ok(x.every(i => sum - sellValue(r, i) < amt), '不多賣');
+  }
 });
 
 test('統計：過路費、最高一筆、買地與技能次數', () => {

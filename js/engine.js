@@ -43,6 +43,9 @@ export const buildCost = (s, p, i, from, to) =>
 export const sellValue = (s, i) => r10(invested(s, i) * SELL_RATE);
 export const takeoverCost = (s, i, mul = 2) => r10(invested(s, i) * mul);
 export const ownsGroup = (s, p, g) => GROUPS[g].every(i => s.tiles[i]?.o === p);
+const SETS = [...LINES, RESORTS, ...GROUPS], SETS_AT = Array.from({ length: N }, (_, i) => SETS.filter(x => x.includes(i)));
+export const setsWith = i => SETS_AT[i]; // 這一格屬於哪些整排、景點、色組
+export const blockedSet = (s, p, x, but = -1) => x.some(k => k !== but && s.tiles[k] && s.tiles[k].o !== p && (s.tiles[k].l === 4 || tileOf(s, k).kind === 'resort')); // 有別人的地標或景點，湊不齊了
 export const bloomGroup = s => (ruleOf(s) === 'bloom' ? (s.round - 1) % 8 : -1);
 export function toll(s, i, level) {
   const t = s.tiles[i], def = tileOf(s, i);
@@ -146,11 +149,12 @@ function finish(s, ev, p, kind) {
   s.win = { p, kind }; s.pending = null; s.queue = []; record(s);
   ev.push({ t: 'win', p, kind });
 }
-function checkWin(s, ev, p) {
-  if (LINES.some(ln => ln.every(i => s.tiles[i]?.o === p))) return finish(s, ev, p, 'line');
-  if (RESORTS.every(i => s.tiles[i]?.o === p)) return finish(s, ev, p, 'resort');
-  if (GROUPS.filter((_, g) => ownsGroup(s, p, g)).length >= 3) finish(s, ev, p, 'color');
+function monopoly(s, p, plus = -1) { // plus：假設再拿到這一格
+  const own = x => x.every(i => i === plus || s.tiles[i]?.o === p);
+  return LINES.some(own) ? 'line' : own(RESORTS) ? 'resort' : GROUPS.filter(own).length >= 3 ? 'color' : null;
 }
+export const winsWith = (s, p, i) => !!monopoly(s, p, i); // 拿到 i 會不會直接獲勝
+function checkWin(s, ev, p) { const kind = monopoly(s, p); if (kind) finish(s, ev, p, kind); }
 const passive = (ev, p) => ev.push({ t: 'passive', p });
 function blocked(s, ev, p) { // 駭客防火牆
   if (s.players[p].char === 'hacker' && rand(s) < 0.6) { passive(ev, p); ev.push({ t: 'blocked', p }); return true; }
@@ -462,11 +466,14 @@ export function apply(s, act) {
   run(s, ev);
   return ev;
 }
-export function autoSell(s, p, amt) { // 先賣最便宜、剛好夠的
-  const list = propsOf(s, p).sort((a, b) => sellValue(s, a) - sellValue(s, b));
-  const one = list.find(i => s.players[p].cash + sellValue(s, i) >= amt); if (one !== undefined) return [one];
-  const out = []; let c = s.players[p].cash;
-  while (c < amt) { const i = list.pop(); out.push(i); c += sellValue(s, i); }
-  return out;
+export function autoSell(s, p, amt) { // 賠最少的賣法：盡量留住快湊齊的組，也不放出會讓對手直接獲勝的地
+  const need = amt - s.players[p].cash, foes = alive(s).filter(q => q !== p);
+  const best = [{ c: 0, l: [] }], K = Math.ceil(need / 10); // best[k]：至少換到 k 個十萬時，損失最少的組合
+  for (const i of propsOf(s, p)) {
+    let c = invested(s, i) - sellValue(s, i) + toll(s, i) * 0.03 * foes.length * (s.rounds - s.round + 1) + (foes.some(q => winsWith(s, q, i)) ? 9000 : 0);
+    for (const x of setsWith(i)) if (!blockedSet(s, p, x)) c += 600 * ((x.filter(k => s.tiles[k]?.o === p).length - 1) / (x.length - 1)) ** 2;
+    for (let k = K; k > 0; k--) { const o = best[Math.max(0, k - sellValue(s, i) / 10)]; if (o && !(best[k]?.c <= o.c + c)) best[k] = { c: o.c + c, l: [...o.l, i] }; }
+  }
+  return best[K].l;
 }
 export { lineOf };
