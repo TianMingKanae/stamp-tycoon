@@ -163,6 +163,8 @@ export class Room {
     if (!up) {
       this.phase = m.phase; if (m.phase === 'lobby') { this.state = null; this.seq = m.seq; this.src = key; this.sent = 0; }
       this.cb.room?.();
+      // 還有空位卻沒有我：入座的訊息掉了，不等下一次廣播
+      if (m.phase === 'lobby' && this.seat < 0 && seats.some(x => !x || x.ai)) this.hello();
       if (m.phase === 'play' && (this.src !== key || !this.state || m.seq !== this.seq)) this.hello();
     } else if (this.src !== key || m.seq > this.seq) {
       const old = this.state, s = m.s, jump = !!m.sync || !old || s.n < old.n || (this.src !== key && s.n !== old.n) || (!!old.win && !s.win); // 接不上原本的畫面，要整個重畫

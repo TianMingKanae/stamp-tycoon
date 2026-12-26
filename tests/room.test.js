@@ -272,3 +272,10 @@ test('還在連線時就按離開：連線會關掉，不會留著', async () =>
   let closed = 0, go; const r = new Room({ me: { id: 'a', name: 'a', char: 'granny' }, code: 'AAAAAA', openRelay: () => new Promise(f => { go = () => f({ up: 0, send() {}, close: () => closed++ }); }) });
   const p = r.join(); r.leave(); go(); await p; assert.equal(closed, 1);
 });
+test('入座的訊息掉了，看到名單上沒有自己就馬上再送一次', async () => {
+  const w = new World(), a = w.room('a', '甲'), b = w.room('b', '乙'); await a.host(); w.run(3000);
+  const real = b.openRelay; let lost = 0; // 乙送的第一則掉了，但聽得到房主
+  b.openRelay = async (c, o) => { const r = await real(c, o), send = r.send; return Object.assign(r, { send: m => { if (lost++) send(m); } }); };
+  await b.join(); b.lastBeat = w.t; a.beat(); await w.run(1500); // 一趟最多 400 毫秒，來回三趟
+  assert.ok(b.seat >= 0); assert.ok(a.seats.some(x => x?.id === 'b'));
+});

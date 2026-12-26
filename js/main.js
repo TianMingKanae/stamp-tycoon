@@ -101,7 +101,7 @@ function lobby() {
         seg('回合數', [[15, '15 短'], [25, '25 標準'], [40, '40 長']], c.rounds, v => set({ rounds: v }), !host),
         seg('電腦強度', Object.entries(AI_LEVELS), c.level, v => set({ level: v }), !host),
         seg('演出速度', [[1, '正常'], [1.6, '快'], [2.5, '飛快']], c.speed, v => set({ speed: v }), !host))),
-    h('footer', {}, host ? btn('開始遊戲', () => r.start(), 'main', { 'data-k': 'go' }) : h('p', {}, my ? '等房主開始…' : '座位滿了，你可以留下來觀戰'))));
+    h('footer', {}, host ? btn('開始遊戲', () => r.start(), 'main', { 'data-k': 'go' }) : h('p', {}, my ? '等房主開始…' : r.seats.some(x => !x || x.ai) ? '正在入座…' : '座位滿了，你可以留下來觀戰'))));
   scrollTo(0, top); if (focus) $(`[data-k="${focus}"]`)?.focus({ preventScroll: true }); paintLink();
 }
 const skillRows = c => h('dl', {}, h('dt', {}, '被動・' + c.passive.name), h('dd', {}, c.passive.desc), h('dt', {}, `主動・${c.active.name}（${c.active.cost} 體力）`), h('dd', {}, c.active.desc));

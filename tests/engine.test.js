@@ -10,7 +10,7 @@ import { dur } from '../js/timing.js';
 const two = (a = 'granny', b = 'banker', o = {}) => createGame({ map: 'tw', seed: 1, players: [{ name: 'A', char: a }, { name: 'B', char: b }], ...o });
 const give = (s, i, o, l = 0) => { s.tiles[i] = { o, l, dark: 0 }; };
 const skip = (s, ...queue) => { s.queue = queue; s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; return apply(s, { type: 'pass' }); }; // 借一個可跳過的決定來推進佇列
-const ruleMap = id => { MAPS['x_' + id] ||= { ...MAPS.tw, rule: { id } }; return 'x_' + id; };
+const ruleMap = id => MAP_IDS.find(k => MAPS[k].rule.id === id);
 const RULES = ['market', 'bloom', 'surge', 'gold', 'oil', 'stock', 'storm', 'wave'];
 const toRound = (s, r) => { s.round = r - 1; s.turn = s.players.length - 1; return skip(s, { k: 'end', p: s.turn }); }; // 直接換到第 r 回合
 
