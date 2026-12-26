@@ -28,30 +28,56 @@ export class Parser { // 封包可能被拆開或黏在一起
     }
   }
 }
+// 一條連線。時限不靠 setTimeout，也不等 onclose：背景分頁的計時器會被放慢，
+// 卡在「連線中」或「關閉中」的 WebSocket 也可能很久都不通知，所以全部由 tick() 比對。
+// clock 只算頁面醒著的時間。電腦很忙時背景分頁可能一停就是十幾秒，那不是連線的錯，照時鐘算會把好好的連線砍掉。
+const STEP = 8000, QUIET = 8000, DEAD = 20000, PROBE = 4000, GIVEN_UP = 60000, NAP = 2500; // keepalive 是 40 秒，中繼站 60 秒沒聽到就會斷線
 export class Mqtt {
-  constructor(url, topic, { onMessage, onState }) { Object.assign(this, { url, topic, onMessage, onState, up: false, dead: false, wait: 1000 }); this.open(); }
+  constructor(url, topic, { onMessage, onState }) { Object.assign(this, { url, topic, onMessage, onState, up: false, dead: false, ws: null, tries: 0, clock: 0, tickAt: Date.now() }); this.open(); }
   open() {
     if (this.dead) return;
-    const ws = this.ws = new WebSocket(this.url, 'mqtt'), ps = new Parser();
-    ws.binaryType = 'arraybuffer'; this.seen = Date.now();
-    ws.onopen = () => ws.send(connectPacket('st' + Math.random().toString(36).slice(2, 14)));
+    const ps = new Parser(), step = Math.min(20000, STEP * 1.5 ** this.tries); let ws; // 一次比一次多等一點，慢的裝置或中繼站才不會每次都差一點
+    this.at = Date.now(); this.limit = this.clock + step; this.seen = this.pinged = this.clock; this.probe = 0;
+    try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch { return this.drop(); }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { this.limit = this.clock + step; ws.send(connectPacket('st' + Math.random().toString(36).slice(2, 14))); }; // 每過一關重新計時
     ws.onmessage = e => {
-      this.seen = Date.now();
+      this.seen = this.clock; this.probe = 0;
       for (const p of ps.feed(new Uint8Array(e.data))) {
-        if (p.type === 2) { if (p.body[1]) return ws.close(); ws.send(subscribePacket(this.topic)); }
-        else if (p.type === 9) { this.up = true; this.wait = 1000; this.onState(); }
+        if (this.ws !== ws) return;
+        if (p.type === 2) { if (p.body[1]) return this.drop(); this.limit = this.clock + step; ws.send(subscribePacket(this.topic)); }
+        else if (p.type === 9) { if (p.body[2] & 128) return this.drop(); this.up = true; this.tries = 0; this.onState(); }
         else if (p.type === 3 && p.topic === this.topic) this.onMessage(p.payload);
       }
     };
-    ws.onclose = () => { if (this.ws !== ws) return; this.up = false; this.onState(); if (!this.dead) { setTimeout(() => this.open(), this.wait); this.wait = Math.min(15000, this.wait * 1.7); } };
-    ws.onerror = () => {};
-    setTimeout(() => { if (this.ws === ws && !this.up && ws.readyState < 2) ws.close(); }, 9000); // 卡住就重來
+    ws.onclose = () => this.drop();
   }
-  ping() { // 每 15 秒呼叫一次；45 秒沒聲音就重連
-    if (this.ws.readyState !== 1) return;
-    if (Date.now() - this.seen > 45000) { const w = this.ws; w.onclose = null; w.close(); this.up = false; this.onState(); return this.open(); }
-    this.ws.send(new Uint8Array([0xc0, 0]));
+  drop() { // 放掉目前這條，排下一次
+    const ws = this.ws; this.ws = null; this.up = false;
+    if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; try { ws.close(); } catch { /* 本來就壞了 */ } }
+    if (this.dead) return;
+    this.downAt = this.clock; this.wait = Math.min(12000, 800 * 1.7 ** this.tries++); this.onState();
+  }
+  redo() { this.drop(); this.open(); }
+  // 常常呼叫，多叫無妨。alone：一條都沒連上，這時不必客氣，兩秒半就重試
+  tick(alone = false) {
+    if (this.dead) return; const t = Date.now(), gap = t - this.tickAt; this.tickAt = t; this.clock += Math.min(Math.max(0, gap), NAP);
+    if (!this.ws) { if (this.clock - this.downAt >= (alone ? Math.min(NAP, this.wait) : this.wait)) this.open(); return; }
+    if (this.ws.readyState > 1) return this.drop();
+    if (!this.up) { if (this.clock > this.limit) this.redo(); return; }
+    if (gap > GIVEN_UP) return this.redo();
+    if (gap > 5000) return this.check();
+    if (this.probe ? this.clock > this.probe : this.clock - this.seen > DEAD) return this.redo();
+    if (this.clock - Math.max(this.seen, this.pinged) > QUIET) this.ping();
+  }
+  ping() { this.pinged = this.clock; if (this.ws.readyState === 1) this.ws.send(new Uint8Array([0xc0, 0])); }
+  check() { this.probe = this.clock + PROBE; this.ping(); } // 看似連著，問一聲，沒回應就重連
+  kick() { // 回到前景或網路恢復：不等退避
+    if (this.dead) return; const t = Date.now();
+    if (this.up) return t - this.tickAt > GIVEN_UP ? this.redo() : this.probe ? undefined : this.check();
+    if (this.ws && t - this.at < PROBE) return;
+    if (this.ws) this.drop(); this.tries = 0; this.open();
   }
   send(payload) { if (this.up && this.ws.readyState === 1) this.ws.send(publishPacket(this.topic, payload)); }
-  close() { this.dead = true; this.up = false; this.ws.close(); }
+  close() { this.dead = true; this.drop(); }
 }
