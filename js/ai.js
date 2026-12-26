@@ -89,8 +89,8 @@ function skill(s, p, lv, rnd) {
       return use(W.idol, i => festGain(s, p, i) - (o === p ? income(s, p, f, W.stay, now) : hits(s, p, f, W.stay) * -now));
     }
     case 'thief': return use(W.thief, i => wreck(s, p, i));
-    case 'hacker': return use(W.hacker, i => relief(s, p, i, 4, toll(s, i)));
-    case 'banker': { const b = best(tg, i => setValue(s, p, i) + toll(s, i) * 0.3 - (takeoverCost(s, i, 1.3) > me.cash - reserve(s, p) && !winsWith(s, p, i) ? 1e6 : 0)); return b.v > W.banker ? go(b.x) : null; }
+    case 'hacker': return use(W.hacker, i => relief(s, p, i, CHAR.hacker.active.v, toll(s, i)));
+    case 'banker': { const b = best(tg, i => setValue(s, p, i) + toll(s, i) * 0.3 - (takeoverCost(s, i, CHAR.banker.active.v) > me.cash - reserve(s, p) && !winsWith(s, p, i) ? 1e6 : 0)); return b.v > W.banker ? go(b.x) : null; }
     case 'taoist': return use(W.taoist, q => { // 退得多、要從受困格走進我的地盤、快要獲勝的人最值得請走
       const o = s.players[q]; return (o.pos - CORNER.JAIL) * 60 + (o.fly ? 600 : 300) + due(s, p, CORNER.JAIL) - due(s, p, o.pos) + (o.threat ? 600 : 0) + (q === leader ? 300 : 0);
     });

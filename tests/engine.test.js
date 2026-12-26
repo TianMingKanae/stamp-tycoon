@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, apply, toll, propsOf, skillTargets, threatsOf, autoSell, sellValue, worth, START_CASH, SALARY, GOLD, STOCKS, landPrice, invested } from '../js/engine.js';
 import { chooseAction } from '../js/ai.js';
-import { CHARS } from '../js/characters.js';
+import { CHARS, CHAR } from '../js/characters.js';
 import { MAPS, MAP_IDS, REGIONS, CORNER, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
 import { GEO } from '../js/geo.js';
 import { dur } from '../js/timing.js';
@@ -199,6 +199,14 @@ test('每個角色的主動技能都能用，也確實扣體力', () => {
     assert.equal(s.players[0].energy, 8 - c.active.cost); assert.equal(s.pending.type, 'roll');
     assert.throws(() => apply(s, { type: 'skill', x: tg[0] }), '每回合一次');
   }
+});
+
+test('角色說明文字和引擎用的數值一致', () => {
+  const pc = x => Math.round(x * 100) + '%', has = (id, part, ...w) => w.forEach(x => assert.ok(CHAR[id][part].desc.includes(x), `${id} 的說明沒寫 ${x}`)), { granny, builder, conductor, thief, idol, hacker, banker, taoist } = CHAR;
+  has('granny', 'passive', `打 ${Math.round(granny.passive.v * 100)} 折`); assert.equal(granny.active.v, 4); has('granny', 'active', '四分之一');
+  has('builder', 'passive', pc(builder.passive.v)); has('conductor', 'passive', pc(conductor.passive.v), '35%'); has('thief', 'passive', pc(thief.passive.v), `${thief.passive.max} 萬`);
+  assert.equal(idol.passive.v, 1); has('idol', 'passive', '每次', '雙倍'); has('hacker', 'passive', pc(hacker.passive.v)); has('hacker', 'active', `${hacker.active.v} 回合`);
+  has('banker', 'passive', pc(banker.passive.v - 1)); has('banker', 'active', `${banker.active.v} 倍`); has('taoist', 'passive', pc(taoist.passive.v));
 });
 
 test('車掌指定點數一定開出該點數', () => {

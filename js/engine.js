@@ -8,9 +8,10 @@ export const LEVEL_NAMES = ['空地', '民宿', '旅館', '飯店', '地標'];
 const INVEST = [1, 1.6, 2.5, 3.7, 5.2];     // 累計投入 / 地價
 export const TOLL_RATE = [0.4, 0.55, 0.7, 0.85, 1]; // 過路費 / 累計投入，順序同 LEVEL_NAMES
 const RESORT_TOLL = 0.3;                          // 景點過路費 / 售價，每多一處加倍
-export const STEAL_MAX = 500;
 export const GOLD = 1500, OIL = 2, STOCKS = [0.5, 1, 1.5, 2, 2.5]; // 金礦獎金、油井噴發是地價的幾倍、華爾街的薪水倍數
 const SELL_RATE = 0.6;
+const LUCK = 0.35;                                // 骰子控制成功率
+const PV = id => CHAR[id].passive.v, AV = id => CHAR[id].active.v; // 角色的數值寫在 characters.js
 export const AIMS = { low: [2, 5], mid: [6, 8], high: [9, 12] };
 export const CARD_IDS = ['gift', 'fine', 'birthday', 'repair', 'quake', 'energy', 'upgrade', 'pass', 'half', 'start', 'jail', 'fest', 'station', 'fwd', 'back'];
 export const COMMON_CARDS = {
@@ -39,7 +40,7 @@ export const surge = s => (ruleOf(s) === 'surge' ? 1 + 0.15 * Math.floor((s.roun
 export const landPrice = (s, i) => r10(tileOf(s, i).price * surge(s));
 export const invested = (s, i, l = s.tiles[i].l) => (tileOf(s, i).kind === 'resort' ? landPrice(s, i) : r10(landPrice(s, i) * INVEST[l]));
 export const buildCost = (s, p, i, from, to) =>
-  r10((invested(s, i, to) - (from < 0 ? 0 : invested(s, i, from))) * (s.players[p].char === 'granny' ? 0.95 : 1));
+  r10((invested(s, i, to) - (from < 0 ? 0 : invested(s, i, from))) * (s.players[p].char === 'granny' ? PV('granny') : 1));
 export const sellValue = (s, i) => r10(invested(s, i) * SELL_RATE);
 export const takeoverCost = (s, i, mul = 2) => r10(invested(s, i) * mul);
 export const ownsGroup = (s, p, g) => GROUPS[g].every(i => s.tiles[i]?.o === p);
@@ -84,7 +85,7 @@ export function skillTargets(s, p) {
     case 'idol': return PROPS.filter(i => city(i) && s.tiles[i]?.o === p && s.fest.i !== i);
     case 'thief': return PROPS.filter(i => city(i) && opp(i) && s.tiles[i].l > 0 && s.tiles[i].l < 4);
     case 'hacker': return PROPS.filter(i => opp(i) && !s.tiles[i].dark);
-    case 'banker': return PROPS.filter(i => city(i) && opp(i) && s.tiles[i].l < 4 && takeoverCost(s, i, 1.3) <= s.players[p].cash);
+    case 'banker': return PROPS.filter(i => city(i) && opp(i) && s.tiles[i].l < 4 && takeoverCost(s, i, AV('banker')) <= s.players[p].cash);
     case 'taoist': return alive(s).filter(q => q !== p && !s.players[q].jail);
   }
   return c ? [] : [];
@@ -157,7 +158,7 @@ export const winsWith = (s, p, i) => !!monopoly(s, p, i); // 拿到 i 會不會�
 function checkWin(s, ev, p) { const kind = monopoly(s, p); if (kind) finish(s, ev, p, kind); }
 const passive = (ev, p) => ev.push({ t: 'passive', p });
 function blocked(s, ev, p) { // 駭客防火牆
-  if (s.players[p].char === 'hacker' && rand(s) < 0.6) { passive(ev, p); ev.push({ t: 'blocked', p }); return true; }
+  if (s.players[p].char === 'hacker' && rand(s) < PV('hacker')) { passive(ev, p); ev.push({ t: 'blocked', p }); return true; }
   return false;
 }
 
@@ -221,14 +222,14 @@ function walk(s, ev, p, steps, pushed = false) {
   ev.push({ t: 'move', p, path });
   if (dir > 0 && path.includes(0)) salary(s, ev, p);
   if (me.char === 'thief' && dir > 0 && !pushed) for (const q of bumps) {
-    const x = Math.min(STEAL_MAX, Math.floor(s.players[q].cash * 0.06));
+    const x = Math.min(CHAR.thief.passive.max, Math.floor(s.players[q].cash * PV('thief')));
     if (x > 0) { passive(ev, p); cash(s, ev, q, -x, 'steal'); cash(s, ev, p, x, 'steal'); }
   }
 }
 function salary(s, ev, p) {
   const me = s.players[p]; me.laps++;
   const b = me.char === 'banker'; if (b) passive(ev, p);
-  cash(s, ev, p, Math.round(SALARY * s.stock * (b ? 1.2 : 1)), 'salary');
+  cash(s, ev, p, Math.round(SALARY * s.stock * (b ? PV('banker') : 1)), 'salary');
 }
 function jumpTo(s, ev, p, i, pay = true) {
   const me = s.players[p], lap = i <= me.pos;
@@ -236,7 +237,7 @@ function jumpTo(s, ev, p, i, pay = true) {
   if (lap && pay) salary(s, ev, p);
 }
 function built(s, ev, p, i, l) { // 工頭被動
-  if (s.players[p].char === 'builder' && l < 3 && tileOf(s, i).kind === 'city' && rand(s) < 0.35) {
+  if (s.players[p].char === 'builder' && l < 3 && tileOf(s, i).kind === 'city' && rand(s) < PV('builder')) {
     passive(ev, p); setTile(s, ev, i, p, l + 1, 'bonus');
   }
 }
@@ -275,8 +276,8 @@ const STEP = {
     const t = s.tiles[i], me = s.players[p]; if (!t || t.o === p) return;
     let amt = toll(s, i);
     if (!amt) return void ev.push({ t: 'free', p, why: 'dark' });
-    if (me.free) { me.free = false; ev.push({ t: 'free', p, why: 'skill' }); amt = Math.ceil(amt / 4); }
-    if (me.char === 'taoist' && rand(s) < 0.3) { passive(ev, p); return void ev.push({ t: 'free', p, why: 'escape' }); }
+    if (me.free) { me.free = false; ev.push({ t: 'free', p, why: 'skill' }); amt = Math.ceil(amt / AV('granny')); }
+    if (me.char === 'taoist' && rand(s) < PV('taoist')) { passive(ev, p); return void ev.push({ t: 'free', p, why: 'escape' }); }
     if (me.cards.pass || me.cards.half) return ask(s, 'toll', p, { i, amt });
     payToll(s, p, i, amt);
   },
@@ -290,7 +291,7 @@ const STEP = {
         if (why === 'toll') {
           me.energy = Math.min(MAX_ENERGY, me.energy + 1);
           let got = amt;
-          if (s.players[to].char === 'idol' && rand(s) < 0.6) { passive(ev, to); cash(s, ev, to, amt, 'fans'); got *= 2; }
+          if (s.players[to].char === 'idol' && rand(s) < PV('idol')) { passive(ev, to); cash(s, ev, to, amt, 'fans'); got *= 2; }
           tally(s, p, to, i, amt, got);
         }
       }
@@ -367,13 +368,13 @@ function useSkill(s, ev, p, x) {
     case 'builder': setTile(s, ev, x, p, s.tiles[x].l + 1, 'skill'); break;
     case 'idol': festAt(s, ev, x); break;
     case 'thief': if (!blocked(s, ev, s.tiles[x].o)) setTile(s, ev, x, s.tiles[x].o, s.tiles[x].l - 1, 'skill'); break;
-    case 'hacker': if (!blocked(s, ev, s.tiles[x].o)) { s.tiles[x].dark = 4; ev.push({ t: 'dark', i: x, on: 1 }); } break;
+    case 'hacker': if (!blocked(s, ev, s.tiles[x].o)) { s.tiles[x].dark = AV('hacker'); ev.push({ t: 'dark', i: x, on: 1 }); } break;
     case 'banker': {
       const o = s.tiles[x].o; if (blocked(s, ev, o)) break;
-      const cost = takeoverCost(s, x, 1.3);
+      const cost = takeoverCost(s, x, AV('banker'));
       cash(s, ev, p, -cost, 'takeover'); cash(s, ev, o, cost, 'takeover'); me.st.buys++; setTile(s, ev, x, p, s.tiles[x].l, 'takeover'); break;
     }
-    case 'taoist': if (!blocked(s, ev, x)) { s.players[x].fly = false; enterJail(s, ev, x, 1); } break;
+    case 'taoist': if (!blocked(s, ev, x)) { s.players[x].fly = false; enterJail(s, ev, x, AV('taoist')); } break;
   }
 }
 
@@ -382,7 +383,7 @@ function roll(s, ev, p, aim) {
   if (me.total) {
     const lo = Math.max(1, me.total - 6), hi = Math.min(6, me.total - 1);
     a = lo + Math.floor(rand(s) * (hi - lo + 1)); b = me.total - a; me.total = 0; hit = 1;
-  } else if (!me.jail && Object.hasOwn(AIMS, aim) && rand(s) < (me.char === 'conductor' ? 0.55 : 0.35)) {
+  } else if (!me.jail && Object.hasOwn(AIMS, aim) && rand(s) < (me.char === 'conductor' ? PV('conductor') : LUCK)) {
     const [lo, hi] = AIMS[aim]; hit = 1;
     while (a + b < lo || a + b > hi) { a = die(s); b = die(s); }
   }
