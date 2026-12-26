@@ -222,10 +222,11 @@ function walk(s, ev, p, steps, pushed = false) {
   }
   ev.push({ t: 'move', p, path });
   if (dir > 0 && path.includes(0)) salary(s, ev, p);
-  if (me.char === 'thief' && dir > 0 && !pushed) for (const q of bumps) {
-    const x = Math.min(CHAR.thief.passive.max, Math.floor(s.players[q].cash * PV('thief')));
-    if (x > 0) { passive(ev, p); cash(s, ev, q, -x, 'steal'); cash(s, ev, p, x, 'steal'); }
-  }
+  if (!pushed) for (const q of bumps) pickpocket(s, ev, p, q);
+}
+function pickpocket(s, ev, p, q) { // 小飛：往前、後退、搭車過去都算
+  const x = s.players[p].char === 'thief' ? Math.min(CHAR.thief.passive.max, Math.floor(s.players[q].cash * PV('thief'))) : 0;
+  if (x > 0) { passive(ev, p); cash(s, ev, q, -x, 'steal'); cash(s, ev, p, x, 'steal'); }
 }
 function salary(s, ev, p) {
   const me = s.players[p]; me.laps++;
@@ -236,6 +237,7 @@ function jumpTo(s, ev, p, i, pay = true) {
   const me = s.players[p], lap = i <= me.pos;
   me.pos = i; ev.push({ t: 'move', p, path: [i], jump: 1 });
   if (lap && pay) salary(s, ev, p);
+  for (const q of alive(s)) if (q !== p && s.players[q].pos === i) pickpocket(s, ev, p, q);
 }
 function built(s, ev, p, i, l) { // 工頭被動
   if (s.players[p].char === 'builder' && l < 3 && tileOf(s, i).kind === 'city' && rand(s) < PV('builder')) {

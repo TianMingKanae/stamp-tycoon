@@ -127,6 +127,14 @@ test('颶風季：先預告，下一回合該排一到三級各降一級', () =>
   s.tiles.fill(null); all(0); toRound(s, 25); assert.equal(s.storm, -1, '最後一回合不預告不會登陸的颶風');
 });
 
+test('小飛摸錢：走過、後退、搭車停在對手身上都算，每人每次只摸一次', () => {
+  const s = createGame({ seed: 1, players: ['thief', 'granny', 'idol'].map(c => ({ name: c, char: c })) }), [a, b, c] = s.players, got = ev => ev.filter(e => e.why === 'steal' && e.p === 0).map(e => e.d);
+  a.pos = 20; b.pos = 23; c.pos = 23; a.fly = true; s.pending = { type: 'fly', p: 0 }; b.cash = 1000; c.cash = 9000;
+  assert.deepEqual(got(apply(s, { type: 'fly', i: 23 })), [80, 500], '搭車停在對手身上'); assert.equal(b.cash, 920);
+  b.pos = 28; c.pos = 2; b.cash = 100; a.pos = 29; s.map = 'tw'; let tries = 0; // 後退 2 格會經過 28
+  for (s.rng = 1; ; s.rng = ++tries) { const t = structuredClone(s), ev = skip(Object.assign(t, { turn: 0 }), { k: 'land', p: 0 }); if (ev.find(e => e.t === 'card')?.id === 'back') { assert.deepEqual(got(ev), [8]); break; } }
+});
+
 test('大浪：推沒受困的人，照領薪水，不觸發停留效果，小飛摸不到錢', () => {
   for (let seed = 0; seed < 60; seed++) {
     const s = createGame({ map: ruleMap('wave'), seed, players: ['thief', 'granny', 'idol', 'banker'].map(c => ({ name: c, char: c })) });
