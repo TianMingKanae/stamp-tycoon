@@ -10,7 +10,7 @@ export function dur(e) {
     case 'card': return 1900;
     case 'skill': return 1700;
     case 'passive': return 750;
-    case 'win': return 1200;
+    case 'win': case 'timeout': return 1200;
     case 'bankrupt': return 1500;
     case 'jail': case 'triple': case 'threat': case 'fest': case 'rule': case 'lastcall': case 'dark': case 'free': case 'blocked': case 'freed': case 'stuck': case 'station': return 1000;
     default: return 350;
