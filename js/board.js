@@ -97,8 +97,9 @@ export class Board {
   async loop() {
     this.busy = true;
     while (this.queue.length) {
-      const u = this.queue.shift(); this.fast = u.reset || this.queue.length > 1;
-      for (const e of u.ev) { if (this.gone) return; try { await this.act(e, !this.queue.length && e === u.ev.at(-1)); } catch (x) { console.error(x); } }
+      const u = this.queue.shift(); this.fast = u.reset || this.queue.length > 1; const turn = u.ev.find(e => e.t === 'turn');
+      for (const e of u.ev) { if (this.gone) return; if (e.t === 'rule' && turn) this.v.round = turn.round; // 特殊規則是新回合的事，回合數先換過來
+        try { await this.act(e, !this.queue.length && e === u.ev.at(-1)); } catch (x) { console.error(x); } }
       if (this.gone) return; this.sync(u.s); this.stage.replaceChildren(); this.dice.hidden = !u.s.last;
       if (!this.queue.length) this.onIdle?.(u);
     }
