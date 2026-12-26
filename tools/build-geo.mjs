@@ -1,17 +1,20 @@
-// 產生 js/geo.js。海岸線來自 Natural Earth（公有領域），經 world-atlas 套件。
-// 用法：npm i --no-save world-atlas topojson-client && node tools/build-geo.mjs [node_modules 路徑]
+// 產生 js/geo.js。各國海岸線來自 Natural Earth，美國各州來自美國普查局，都是公有領域。
+// 用法：npm i --no-save world-atlas us-atlas topojson-client && node tools/build-geo.mjs [node_modules 路徑]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { MAPS } from '../js/maps.js';
 const nm = resolve(process.argv[2] || 'node_modules');
 const { feature } = createRequire(nm + '/x.js')('topojson-client');
-const topo = JSON.parse(readFileSync(nm + '/world-atlas/countries-10m.json', 'utf8'));
-const ID = { tw: '158', jp: '392', kr: '410' };
+const load = f => JSON.parse(readFileSync(nm + '/' + f, 'utf8'));
+const SRC = { world: [load('world-atlas/countries-10m.json'), 'countries'], us: [load('us-atlas/states-10m.json'), 'states'] };
+// 國家用 ISO 數字碼，美國各州用 FIPS 碼
+const ID = { tw: ['world', '158'], jp: ['world', '392'], kr: ['world', '410'], ca: ['us', '06'], tx: ['us', '48'], ny: ['us', '36'], fl: ['us', '12'], hi: ['us', '15'] };
+const GAP = 15; // 圖釘中心的最小距離，靠太近的互相推開
 const W = 600, PAD = 34;
 const out = {};
 for (const [id, map] of Object.entries(MAPS)) {
-  const f = feature(topo, topo.objects.countries.geometries.find(g => g.id === ID[id]));
+  const [topo, key] = SRC[ID[id][0]], f = feature(topo, topo.objects[key].geometries.find(g => g.id === ID[id][1]));
   const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
   const pins = map.tiles.filter(t => t.lat);
   const k = Math.cos(pins.reduce((a, t) => a + t.lat, 0) / pins.length * Math.PI / 180);
@@ -32,7 +35,12 @@ for (const [id, map] of Object.entries(MAPS)) {
     for (const q of pts) if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 2.2) { keep.push(q); last = q; }
     if (keep.length > 3) d += 'M' + keep.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z';
   }
-  out[id] = { d, pins: Object.fromEntries(pins.map(t => [t.i, xy([t.lon, t.lat]).map(v => +v.toFixed(1))])) };
+  const at = pins.map(t => xy([t.lon, t.lat]));
+  for (let k = 0; k < 400; k++) at.forEach((a, i) => at.forEach((b, j) => {
+    if (j <= i) return; const dx = b[0] - a[0] || 0.1, dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l >= GAP) return;
+    const m = (GAP - l) / 4 / l; a[0] -= dx * m; a[1] -= dy * m; b[0] += dx * m; b[1] += dy * m;
+  }));
+  out[id] = { d, pins: Object.fromEntries(pins.map((t, i) => [t.i, at[i].map(v => +v.toFixed(1))])) };
 }
-writeFileSync(new URL('../js/geo.js', import.meta.url), '// 由 tools/build-geo.mjs 產生，海岸線資料：Natural Earth（公有領域）\nexport const GEO = ' + JSON.stringify(out) + ';\n');
+writeFileSync(new URL('../js/geo.js', import.meta.url), '// 由 tools/build-geo.mjs 產生，海岸線資料：Natural Earth、U.S. Census Bureau（公有領域）\nexport const GEO = ' + JSON.stringify(out) + ';\n');
 for (const id in out) console.log(id, out[id].d.length, JSON.stringify(out[id].pins));
