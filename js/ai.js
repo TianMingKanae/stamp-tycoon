@@ -6,9 +6,9 @@ import { toll, buildCost, takeoverCost, canSkill, skillTargets, propsOf, alive, 
 export const AI_LEVELS = { easy: '輕鬆', normal: '普通', hard: '強敵' };
 // 估分的權重，用大量對打調出來的。技能名稱那幾項是「值多少才出手」，體力快滿時不管這個門檻
 export const W = {
-  land: 400, landP: 0.8, up: 200, upP: 0.6, mark: 2, // 買空地、替自己的城市加蓋
+  land: 400, landP: 0.8, up: 200, upP: 0.6, mark: 1.5, // 買空地、替自己的城市加蓋
   set: 450, group: 1.5, full: 1, deny: 0.35, over: 500, // 湊組、湊滿時、已有整組時、擋對手、收購太貴要扣的
-  fear: 1.2, broke: 2, jail: 550, fest: 0.25, station: 550, start: 0.2, luck: 125, lap: 0.6, // 過路費與特殊格
+  fear: 1.2, broke: 2, jail: 550, fest: 0.18, station: 550, start: 0.2, luck: 125, lap: 0.6, // 過路費與特殊格
   keep: 0.6, blind: 100, take: 350, bail: 0, stay: 3, // 保留多少現金、硬買的門檻、收購門檻、出來走值不值得、慶典能留幾回合
   granny: 400, conductor: 900, builder: 500, idol: 500, thief: 300, hacker: 600, banker: 500, taoist: 450,
 };
@@ -90,7 +90,7 @@ function skill(s, p, lv, rnd) {
     }
     case 'thief': return use(W.thief, i => wreck(s, p, i));
     case 'hacker': return use(W.hacker, i => relief(s, p, i, CHAR.hacker.active.v, toll(s, i)));
-    case 'banker': { const b = best(tg, i => setValue(s, p, i) + toll(s, i) * 0.3 - (takeoverCost(s, i, CHAR.banker.active.v) > me.cash - reserve(s, p) && !winsWith(s, p, i) ? 1e6 : 0)); return b.v > W.banker ? go(b.x) : null; }
+    case 'banker': { const b = best(tg, i => { const c = takeoverCost(s, i, CHAR.banker.active.v), v = setValue(s, p, i); return v >= 7500 ? v : c > me.cash - reserve(s, p) ? -1e6 : worthIt(s, v, c - invested(s, i)) + toll(s, i) * 0.3 * Math.min(1, left(s) / 6); }); return b.v > W.banker ? go(b.x) : null; }
     case 'taoist': return use(W.taoist, q => { // 退得多、要從受困格走進我的地盤、快要獲勝的人最值得請走
       const o = s.players[q]; return (o.pos - CORNER.JAIL) * 60 + (o.fly ? 600 : 300) + due(s, p, CORNER.JAIL) - due(s, p, o.pos) + (o.threat ? 600 : 0) + (q === leader ? 300 : 0);
     });
@@ -98,6 +98,7 @@ function skill(s, p, lv, rnd) {
   return null;
 }
 
+const worthIt = (s, v, extra) => v * Math.min(1, (left(s) - 1) / 6) - extra * 0.3; // 收購多付的錢是白花的，越接近終局湊組越沒用
 const aimAt = (s, p) => best(Object.keys(AIMS), a => { // 哪種力道平均最好
   let v = 0, w = 0; for (let k = AIMS[a][0]; k <= AIMS[a][1]; k++) { v += at(s, p, k) * WAYS[k]; w += WAYS[k]; } return v / w;
 });
@@ -133,7 +134,7 @@ export function chooseAction(s, lv = 'normal', rnd = Math.random) {
       if (easy) return { type: rnd() < 0.15 && me.cash > q.c * 2 ? 'takeover' : 'pass' };
       const v = setValue(s, p, q.i);
       if (v >= 7500) return { type: 'takeover' };
-      return { type: me.cash - q.c > (hard ? reserve(s, p) : me.cash * 0.4) && v > (hard ? W.take : 550) ? 'takeover' : 'pass' };
+      return { type: me.cash - q.c > (hard ? reserve(s, p) : me.cash * 0.4) && worthIt(s, v, q.c / 2) > (hard ? W.take : 550) ? 'takeover' : 'pass' };
     }
     case 'pick': {
       if (easy) return { type: 'pick', i: q.list[Math.floor(rnd() * q.list.length)] };
