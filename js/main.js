@@ -201,11 +201,12 @@ function choice(s, x, how) { // 選單裡的一個選項：名稱、數字、排
     case 'up': return { ...base, lv: `${LEVEL_NAMES[t.l]}→${LEVEL_NAMES[t.l + 1]}`, ...from(at({ l: t.l + 1 })) };
     case 'down': return { ...base, lv: `${LEVEL_NAMES[t.l]}→${LEVEL_NAMES[t.l - 1]}`, ...from(at({ l: t.l - 1 })) };
     case 'fest': { const n = (s.festN || 0) + 1, b = toll({ ...patch(s, x, { ...t, dark: 0 }), fest: { i: x, m: Math.min(4, 1 + n) } }, x); return { ...base, ...from(b), v: b }; }
-    case 'buy': return { ...base, flag: edge(s, me, x), sub: `花 ${brief(takeoverCost(s, x, 1.3))} / 過路費 ${brief(at({ o: me }))}`, v: at({ o: me }) + (edge(s, me, x) ? 1e7 : 0) };
+    case 'buy': return { ...base, flag: edge(s, me, x), sub: `花 ${brief(takeoverCost(s, x, CHAR.banker.active.v))} / 過路費 ${brief(at({ o: me }))}`, v: at({ o: me }) + (edge(s, me, x) ? 1e7 : 0) };
     case 'sell': { const g = sellValue(s, x), ok = s.players[me].cash + g >= s.pending.amt; return { ...base, flag: ok && '夠付', sub: `賣 ${brief(g)} / 過路費 ${brief(now)}`, v: ok ? 1e7 - g : g }; }
     default: return { ...base, sub: `過路費 ${brief(now)}`, v: now };
   }
 }
+const luck = P => Math.round((P.char === 'conductor' ? CHAR.conductor.passive.v : .35) * 100); // 力道會中的機率
 const HOW = { builder: 'up', idol: 'fest', thief: 'down', hacker: 'dark', banker: 'buy', taoist: 'opp', conductor: 'total', upgrade: 'up', quake: 'down', fest: 'fest' };
 
 // ── 操作面板 ──
@@ -255,7 +256,7 @@ function panel() {
       put(tell(P.jail ? `受困中，擲出雙數就能脫困（剩 ${P.jail} 回合）` : q.again ? '擲出雙數，再擲一次' : '輪到你了'),
         P.total ? h('p', { class: 'note' }, `這次會擲出 ${P.total} 點，停在${T(tot)}：${effect(s, q.p, tot)}。`)
           : !P.jail && h('div', { class: 'aim', role: 'group', 'aria-label': '力道' }, [['low', '輕輕丟'], ['mid', '普通'], ['high', '用力丟']].map(([k, t]) => { const v = worst(k); return h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(ui.aim === k), onclick: () => { ui.aim = k; panel(); } }, t, h('small', {}, AIMS[k].join('–') + ' 點'), h('small', { class: v ? 'pay' : 'safe' }, !v ? '不用付' : v > P.cash ? `現金不夠 ${brief(v)}` : `最貴 ${brief(v)}`)); })),
-        !P.total && !P.jail && h('p', { class: 'note tip' }, any ? [h('i', { class: 'red' }, '7'), '要付過路費', h('i', { class: 'yel' }, '7'), `瞄準的範圍，${P.char === 'conductor' ? 55 : 35}% 會中`] : `丟幾點都不用付過路費。力道有 ${P.char === 'conductor' ? 55 : 35}% 會中。`),
+        !P.total && !P.jail && h('p', { class: 'note tip' }, any ? [h('i', { class: 'red' }, '7'), '要付過路費', h('i', { class: 'yel' }, '7'), `瞄準的範圍，${luck(P)}% 會中`] : `丟幾點都不用付過路費。力道有 ${luck(P)}% 會中。`),
         h('div', { class: 'acts' }, btn('擲骰子', () => send({ type: 'roll', aim: ui.aim }), 'main', { 'data-go': true, 'data-k': 'go' }),
           h('button', { type: 'button', class: 'btn skill', 'data-n': 4, disabled: !ok, onclick: () => { if (c.active.target === 'none') return send({ type: 'skill', x: null }); pick = { how: HOW[c.id], list: skillTargets(s, q.p), title: c.active.name, sub: c.active.desc, ok: `確定${c.active.name}`, go: x => send({ type: 'skill', x }) }; panel(); } },
             h('b', {}, c.active.name), h('small', {}, s.usedSkill ? '這回合已經用過' : short > 0 ? `還差 ${short} 點體力` : ok ? c.active.desc : '現在沒有可用的目標')),
@@ -338,7 +339,7 @@ function tileInfo(i) {
   const v = board.v, m = MAPS[v.map], d = m.tiles[i], t = v.tiles[i];
   const txt = { start: `每次經過領 ${wan(SALARY * (v.stock ?? 1))}。經過一次之後，就能蓋旅館和飯店。`, jail: `${m.jailText}。停在這裡會受困最多 3 回合，擲出雙數或付 ${BAIL} 萬可以提早離開。`, fest: `把${m.fest}辦在自己的一塊地，過路費加倍，辦越多次倍數越高，最高 4 倍。`, station: `下一回合付 ${FARE} 萬，可以直達任何一格。`, chance: '抽一張機會卡。', tax: '繳交手上現金的 10%。' }[d.kind];
   if (txt) return h('p', {}, txt);
-  const now = [v.gold === i && '這裡有金礦，第一個停在這裡的人領獎金。', d.kind === 'city' && t?.l > 0 && t.l < 4 && Math.floor(i / 8) === v.storm && '下一回合颶風掃過，房屋會少一層。', v.fest.i === i && `${m.fest}在這裡，過路費 ×${v.fest.m}。`, v.market === i && '夜市在這裡，過路費 ×2。', t?.dark > 0 && '停電中，暫時收不到過路費。'].filter(Boolean).map(x => h('p', {}, x));
+  const now = [v.gold === i && '這裡有金礦，第一個停在這裡的人領獎金。', d.kind === 'city' && t?.l > 0 && t.l < 4 && Math.floor(i / 8) === v.storm && '下一回合颶風掃過，房屋會少一層。', v.fest.i === i && `${m.fest}在這裡，過路費 ×${v.fest.m}。`, v.market === i && '夜市在這裡，過路費 ×2。', t?.dark > 0 && `停電中，還有 ${t.dark} 回合收不到過路費。`].filter(Boolean).map(x => h('p', {}, x));
   const own = t ? h('p', {}, h('span', { style: `color:${INKS[t.o]}` }, MARKS[t.o]), ` ${v.players[t.o].name} 的${d.kind === 'city' ? LEVEL_NAMES[t.l] : '景點'}，過路費 ${wan(toll(v, i))}。`) : h('p', {}, '還沒有主人。');
   if (d.kind === 'resort') return h('div', {}, own, ...now, h('p', {}, `售價 ${wan(landPrice(v, i))}。同一人擁有的景點越多，過路費越高；四個全拿直接獲勝。`));
   return h('div', {}, own, ...now, h('p', {}, h('span', { class: 'dot', style: `background:${GROUP_COLORS[d.group]}` }), `同色組：${GROUPS[d.group].map(k => m.tiles[k].name).join('、')}，湊齊後過路費加倍。`),
@@ -392,7 +393,7 @@ function help() {
   sheet('怎麼玩', h('div', { class: 'help' },
     h('p', {}, '擲骰前進，停在沒人的城市就能買下來蓋房子。別人踩到要付過路費，付完還可以加價收購那座城市。'),
     h('h3', {}, '獲勝方法'), h('ul', {}, ['對手全部破產', '獨佔棋盤的任一整排', '集滿四個景點', '湊滿三個完整色組', '回合結束時總資產最高'].map(x => h('li', {}, x))),
-    h('h3', {}, '小技巧'), h('ul', {}, ['擲骰前選力道，35% 機率落在你要的範圍。', '蓋到飯店後再踩一次，就能蓋不會被收購的地標。', '每回合恢復 1 點體力，付過路費再多 1 點，存夠就能放技能。', '擲出雙數可以再擲一次，連三次會受困。', '輪到你時，棋盤上的 2 到 12 就是各點數會停的格子：紅底方塊要付過路費，黃色是目前力道瞄準的範圍。', '可以用鍵盤玩：Enter 或空白鍵擲骰，數字鍵選選項，Esc 取消或關閉視窗。', '過路費以總造價計算：空地 40%、民宿 55%、旅館 70%、飯店 85%、地標 100%。', '最後 5 回合是末班車，過路費 ×1.5。'].map(x => h('li', {}, x))),
+    h('h3', {}, '小技巧'), h('ul', {}, ['擲骰前選力道，35% 機率落在你要的範圍。', '蓋到飯店後再踩一次，就能蓋不會被收購的地標。', '每回合恢復 1 點體力，付過路費再多 1 點，存夠就能放技能。', '擲出雙數可以再擲一次，連三次會受困。', '先走的人先挑地，所以第二位起手有 1 張半價券，第三、四位有 2 張。', '輪到你時，棋盤上的 2 到 12 就是各點數會停的格子：紅底方塊要付過路費，黃色是目前力道瞄準的範圍。', '可以用鍵盤玩：Enter 或空白鍵擲骰，數字鍵選選項，Esc 取消或關閉視窗。', '過路費以總造價計算：空地 40%、民宿 55%、旅館 70%、飯店 85%、地標 100%。', '最後 5 回合是末班車，過路費 ×1.5。'].map(x => h('li', {}, x))),
     h('h3', {}, '各地規則'), h('ul', {}, MAP_IDS.map(id => h('li', {}, h('b', {}, `${MAPS[id].name}・${MAPS[id].rule.name}：`), MAPS[id].rule.desc))),
     h('h3', {}, '角色技能'), CHARS.map(c => h('div', { class: 'hc' }, pic(c.id), h('div', {}, h('b', {}, c.name), skillRows(c))))));
 }

@@ -126,15 +126,15 @@ export class Board {
       case 'cash': {
         P.cash += e.d; this.onPlayers(v); this.float(e.p, e.d); sfx(e.d > 0 ? 'gain' : 'lose');
         if (e.why === 'gold') { const i = v.gold; v.gold = -1; if (i >= 0) this.paintTile(i); }
-        const w = { salary: '領薪水', toll: '付過路費', tax: '繳稅', steal: '被摸走', bail: '付脫困費', fare: '付交通費', fans: '粉絲買單', sell: '賣地', buy: '', takeover: '收購', card: '', gold: '挖到金礦，領', oil: '賣石油，領' }[e.why];
-        if (w && (e.d < 0 || ['salary', 'fans', 'sell', 'gold', 'oil'].includes(e.why))) this.say(`${nm} ${w} ${wan(Math.abs(e.d))}`); break;
+        const w = { salary: '領薪水', toll: '付過路費', tax: '繳稅', steal: '被摸走', bail: '付脫困費', fare: '付交通費', fans: '粉絲買單', sell: '賣地', buy: '', takeover: '收購', card: '', gold: '挖到金礦，領', oil: '賣石油，領', liquid: '接收破產的人剩下的錢' }[e.why];
+        if (w && (e.d < 0 ? e.why !== 'liquid' : ['salary', 'fans', 'sell', 'gold', 'oil', 'liquid'].includes(e.why))) this.say(`${nm} ${w} ${wan(Math.abs(e.d))}`); break;
       }
       case 'tile': {
         const was = v.tiles[e.i]; v.tiles[e.i] = e.o < 0 ? null : { o: e.o, l: e.l, dark: was?.o === e.o ? was.dark : 0 };
         this.map.tiles.forEach((d, i) => d.price !== undefined && this.paintTile(i)); this.onPlayers(v); this.focusTile(e.i);
         const el = this.tiles[e.i]; el.classList.remove('hit'); void el.offsetWidth; if (e.o >= 0) el.classList.add('hit'); sfx(e.o < 0 || (was && e.l < was.l) ? 'bad' : 'stamp');
         const d = this.map.tiles[e.i], who = e.o >= 0 ? v.players[e.o].name : '', by = e.why === 'storm' ? '被颶風吹成' : '被拆成';
-        this.say(e.o < 0 ? `${tn} 重新開放購買` : was && was.o === e.o && e.l < was.l ? `${who} 的${tn}${by}${LEVEL_NAMES[e.l]}` : e.l === 4 ? `${who} 蓋起地標「${d.mark}」` : was?.o === e.o ? `${who} 把${tn}升級成${LEVEL_NAMES[e.l]}` : was ? `${who} 收購了${tn}` : `${who} 買下${tn}`); break;
+        if (e.why !== 'liquid') this.say(e.o < 0 ? `${tn} 重新開放購買` : was && was.o === e.o && e.l < was.l ? `${who} 的${tn}${by}${LEVEL_NAMES[e.l]}` : e.l === 4 ? `${who} 蓋起地標「${d.mark}」` : was?.o === e.o ? `${who} 把${tn}升級成${LEVEL_NAMES[e.l]}` : was ? `${who} 收購了${tn}` : `${who} 買下${tn}`); break;
       }
       case 'card': { const [a, b] = cardText(v.map, e.id); sfx('card'); const s = this.show('ticket', h('small', {}, `${nm} 抽到機會`), h('b', {}, a), h('span', {}, b)); this.say(`${nm} 抽到「${a}」`); await this.wait(ms); s.remove(); return; }
       case 'skill': {
@@ -149,11 +149,11 @@ export class Board {
       case 'stuck': P.jail = e.left; this.onPlayers(v); this.say(e.left ? `${nm} 還走不了，剩 ${e.left} 回合` : `${nm} 下回合就能出發`); break;
       case 'triple': sfx('bad'); this.say(`${nm} 連三次雙數，超速被攔下`); break;
       case 'station': this.say(`${nm} 到了${this.map.station}，下回合可以直達任何一格`); break;
-      case 'free': this.say(e.why === 'dark' ? '這裡停電中，不收過路費' : e.why === 'skill' ? `${nm} 殺價成功，只付四分之一` : `${nm} 免付過路費`); break;
+      case 'free': this.say(e.why === 'dark' ? '這裡停電中，不收過路費' : e.why === 'skill' ? `${nm} 殺價成功，只付 1/${CHAR.granny.active.v}` : `${nm} 免付過路費`); break;
       case 'blocked': this.say(`${nm} 擋下了這一招`); break;
       case 'use': this.say(`${nm} 用掉一張${cardText(v.map, e.id)[0]}`); break;
       case 'energy': P.energy = e.energy; this.onPlayers(v); break;
-      case 'dark': if (v.tiles[e.i]) v.tiles[e.i].dark = e.on ? 4 : 0; this.paintTile(e.i); this.say(e.on ? `${tn} 停電了` : `${tn} 恢復供電`); break;
+      case 'dark': if (v.tiles[e.i]) v.tiles[e.i].dark = e.on ? CHAR.hacker.active.v : 0; this.paintTile(e.i); this.say(e.on ? `${tn} 停電了` : `${tn} 恢復供電`); break;
       case 'fest': v.fest = { i: e.i, m: e.m }; this.paint(); sfx('card'); this.banner(`${this.map.fest}在${tn}舉辦`, `過路費 ×${e.m}`); break;
       case 'rule': return this.rule(e, ms);
       case 'lastcall': sfx('bad'); this.banner('末班車要開了', '最後 5 回合，過路費 ×1.5'); this.paint(); break;
