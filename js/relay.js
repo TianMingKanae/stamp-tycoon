@@ -9,9 +9,9 @@ const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.
 export async function openRelay(code, { onMessage, onStatus, brokers = BROKERS }) {
   const key = await crypto.subtle.importKey('raw', await sha(VER + 'key/' + code), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const topic = VER + [...(await sha(VER + 'topic/' + code)).slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('');
-  const seen = new Set(); let chain = Promise.resolve(), out = Promise.resolve();
+  const seen = new Set(), cs = []; let chain = Promise.resolve(), out = Promise.resolve(), heard = 0;
   const recv = data => {
-    if (data.length < 29) return;
+    heard = Date.now(); if (data.length < 29 || data.length > 65536) return; // 自己送的也會繞回來，表示這條路真的通
     const id = String.fromCharCode(...data.subarray(0, 12)); if (seen.has(id)) return;
     seen.add(id); if (seen.size > 600) seen.delete(seen.values().next().value);
     chain = chain.then(async () => {
@@ -19,18 +19,27 @@ export async function openRelay(code, { onMessage, onStatus, brokers = BROKERS }
       catch (e) { if (e instanceof SyntaxError || e.name === 'OperationError') return; console.error(e); }
     });
   };
-  const status = () => onStatus?.(cs.filter(c => c.up).length);
-  const cs = []; for (const b of brokers) cs.push(new Mqtt(b, topic, { onMessage: recv, onState: status }));
-  const timer = setInterval(() => cs.forEach(c => c.ping()), 15000);
+  let told = -1; const count = () => cs.filter(c => c.up).length, status = () => { const n = count(); if (n !== told) onStatus?.(told = n); }; // 壞掉的中繼站會一直重試，數目沒變就不必通知
+  for (const b of brokers) cs.push(new Mqtt(b, topic, { onMessage: recv, onState: status }));
+  // 房間的 tick 也會呼叫這裡（走 Worker，背景分頁不會被放慢），這個計時器只是保底
+  const tick = () => { const alone = !count(); cs.forEach(c => c.tick(alone)); }, timer = setInterval(tick, 1000);
+  const kick = () => cs.forEach(c => c.kick()), shown = () => { if (!document.hidden) kick(); };
+  globalThis.addEventListener?.('online', kick); globalThis.document?.addEventListener('visibilitychange', shown);
   return {
-    get up() { return cs.filter(c => c.up).length; },
+    get up() { return count(); },
+    get fresh() { return Date.now() - heard < 9000; }, // 房間每 3 秒會送一次訊息，這麼久沒聽到回音就是斷了
+    tick,
     send(m) {
+      const text = enc.encode(JSON.stringify(m)); // 先轉成文字，排隊期間房間狀態再變也不影響這一則
       out = out.then(async () => {
-        const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(m))));
+        const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, text));
         const data = new Uint8Array(12 + ct.length); data.set(iv); data.set(ct, 12);
         seen.add(String.fromCharCode(...iv)); cs.forEach(c => c.send(data));
       }); return out;
     },
-    close() { clearInterval(timer); out.then(() => setTimeout(() => cs.forEach(c => c.close()), 150)); },
+    close() {
+      clearInterval(timer); globalThis.removeEventListener?.('online', kick); globalThis.document?.removeEventListener('visibilitychange', shown);
+      out.then(() => setTimeout(() => cs.forEach(c => c.close()), 150));
+    },
   };
 }
