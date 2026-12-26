@@ -165,10 +165,10 @@ function players(v) {
     e.classList.toggle('now', v.turn === i); e.classList.toggle('out', p.out); if (e.dataset.key === key) return; e.dataset.key = key;
     const keepers = [...e.querySelectorAll('.float,.talk')];
     e.replaceChildren(h('span', { class: 'face' }, pic(p.char, INKS[i]), tags[0] && h('small', { class: 'flag' }, tags[0])), h('span', { class: 'info' },
-      h('span', { class: 'pn' }, h('i', {}, MARKS[i]), p.name, i === room.seat && h('em', {}, '你')),
+      h('span', { class: 'pn' }, h('i', {}, MARKS[i]), p.name, i === room.seat && h('em', {}, '你'), x.ai && h('small', { class: 'ai' }, '電腦')),
       h('b', { class: 'cash' + (p.cash > 10000 ? ' long' : '') }, p.out ? '破產' : wan(p.cash)),
       h('span', { class: 'en', role: 'img', title: `體力 ${p.energy}，技能需要 ${cost}`, 'aria-label': `體力 ${p.energy}，技能需要 ${cost}` }, Array.from({ length: MAX_ENERGY }, (_, k) => h('i', { class: (k < p.energy ? 'f' : '') + (k === cost - 1 ? ' need' : '') }))),
-      h('span', { class: 'tags' }, !p.out && h('small', {}, `總值 ${total}`), !p.out && x.ai && h('small', { class: 'ai' }, '電腦'), tags.map(t => h('small', { class: 'st' }, t)))), ...keepers);
+      h('span', { class: 'tags' }, !p.out && h('small', {}, `總值 ${total}`), tags.map(t => h('small', { class: 'st' }, t)))), ...keepers);
   });
 }
 function who(i) {
