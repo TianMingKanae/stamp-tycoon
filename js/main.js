@@ -119,7 +119,7 @@ function game(u) {
   board.onLog = t => { ui.log.unshift(t); ui.log.length = Math.min(ui.log.length, 60); for (const e of document.querySelectorAll('.log ol,.recent')) { e.prepend(h('li', {}, t)); while (e.children.length > 60) e.lastChild.remove(); } };
   board.onFloat = (p, d) => { const c = $(`.player[data-p="${p}"]`); if (!c) return; const f = h('i', { class: 'float ' + (d > 0 ? 'up' : 'down') }, (d > 0 ? '+' : '−') + brief(Math.abs(d))); c.append(f); setTimeout(() => f.remove(), 1200); };
   board.onIdle = x => { panel(); if (x.s.win) result(x.s); };
-  app.replaceChildren(h('section', { class: 'game' },
+  app.replaceChildren(h('section', { class: 'game' + (room.code ? ' online' : '') },
     h('header', { class: 'top' }, h('div', { class: 'round' }), h('span', { class: 'net' }), h('span', { class: 'grow' }), room.code && icon('chat', '喊話', emotes), icon('sound', '音效開關', () => { toggleMute(); tools(); }), icon('help', '規則與技能', help),
       h('button', { type: 'button', class: 'auto', title: '由電腦替你出手', onclick: () => { room.setAuto(!subbed()); refresh(); } }, '託管'), icon('menu', '選單', menu)),
     h('div', { class: 'players' }, u.s.players.map((p, i) => h('button', { type: 'button', class: 'player', 'data-p': i, style: `--ink:${INKS[i]}`, onclick: () => who(i) }))),
