@@ -1,7 +1,7 @@
 import { MAPS, MAP_IDS, REGIONS, GROUP_COLORS, GROUPS, N, CORNER } from './maps.js';
 import { CHARS, CHAR } from './characters.js';
-import { toll, canSkill, skillTargets, landPrice, invested, sellValue, takeoverCost, worth, propsOf, alive, threatsOf, surge, lastCall, bloomGroup, LEVEL_NAMES, SALARY, BAIL, FARE, MAX_ENERGY, AIMS } from './engine.js';
-import { AI_LEVELS } from './ai.js';
+import { apply, toll, canSkill, skillTargets, landPrice, invested, sellValue, takeoverCost, worth, propsOf, alive, threatsOf, surge, lastCall, bloomGroup, LEVEL_NAMES, SALARY, BAIL, FARE, MAX_ENERGY, AIMS } from './engine.js';
+import { AI_LEVELS, chooseAction } from './ai.js';
 import { Room, newCode, EMOTES } from './room.js';
 import { openRelay } from './relay.js';
 import { Board, wan, brief, SIDES } from './board.js';
@@ -44,21 +44,21 @@ function home() {
 const stamps = () => [...MAP_IDS.filter(id => id !== prefs.map).map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).slice(0, 2).map(x => x[1]), prefs.map];
 const me = () => ({ id: myId, name: prefs.name || '旅客', char: prefs.char });
 const cfg = () => ({ map: prefs.map, rounds: prefs.rounds, level: prefs.level, speed: prefs.speed });
-function closeRoom(say = true) { stopTick?.(); stopTick = null; if (room && say) room.leave(); room = null; board?.stop(); board = null; pick = null; store.del('room2', sessionStorage); }
+function closeRoom(say = true) { stopTick?.(); stopTick = null; if (room && say) room.leave(); room = null; board?.stop(); board = null; pick = null; store.del('room3', sessionStorage); }
 function newRoom(code) {
   closeRoom();
   const r = room = new Room({ me: me(), code, openRelay: code ? openRelay : null, cb: {
     room: () => { if (room === r) { keep(); refresh(); } },
-    update: u => { if (room !== r) return; keep(); ui.sent = null; if (screen !== 'game' || u.reset) game(u); else board.play(u); left = u.left; leftAt = Date.now(); },
+    update: u => { if (room !== r) return; keep(); ui.sent = null; if (screen !== 'game' || u.reset) game(u); else { if (u.s.n !== ui.asked) moot(u); board.play(u); } left = u.left; leftAt = Date.now(); },
     emote: (i, k) => bubble(i, EMOTES[k]),
     status: n => { r.links = n; paintLink(); },
     error: k => { if (room === r) k === 'dup' ? dup(r) : failed(k, code); },
   } });
-  stopTick = ticker(250, () => { r.tick(); clock(); });
+  stopTick = ticker(250, () => { try { r.tick(); clock(); } catch (e) { if (r.resumed && room === r) drop(e); else throw e; } });
   if (code) history.replaceState(null, '', '#' + code);
   return r;
 }
-const keep = () => { if (room.hostId || room.state || room.waitHost) store.set('room2', room.snapshot(), sessionStorage); };
+const keep = () => { if (room.hostId || room.state || room.waitHost) store.set('room3', room.snapshot(), sessionStorage); };
 async function solo() { const r = newRoom(null); await r.host(cfg()); }
 async function create() { waiting('正在開房間'); await newRoom(newCode()).host(cfg()); }
 async function join(c) { waiting('正在加入房間 ' + c); await newRoom(c).join(); }
@@ -69,7 +69,7 @@ function failed(k, code) {
 }
 function dup(r) { // 複製分頁會連身分一起複製，兩邊會互搶座位，所以這一頁直接停下來
   closeSheet(); closeRoom(false); r.closed = true; r.relay?.close(); screen = 'wait';
-  app.replaceChildren(h('section', { class: 'waiting' }, h('p', {}, '這個房間已在另一個分頁開著，請回到那一頁繼續玩。'), h('div', { class: 'row' }, btn('回首頁', () => { newId(); home(); }, 'main'))));
+  app.replaceChildren(h('section', { class: 'waiting' }, h('p', {}, '這個房間已在另一個分頁開著'), h('p', { class: 'more' }, '請到那一頁繼續玩，這一頁已經停下來了。'), h('div', { class: 'row' }, btn('回首頁', () => { newId(); home(); }, 'main'))));
 }
 function refresh() { if (room.phase === 'lobby') lobby(); else if (screen === 'game') { tools(); players(board.v); if (!board.busy) panel(); else if (ui.auto !== subbed() && room.state) { ui.key = ''; idle(room.state, room.state.pending || { p: room.state.turn }); } } paintLink(); }
 
@@ -157,8 +157,8 @@ function ruleNow(v, m) {
 }
 const states = (p, x) => [x.away ? '代打中' : !x.ai && x.id && !x.online && '離線代打', p.jail > 0 && '受困', p.fly && '可直達', p.free && '已殺價', p.cards.pass > 0 && `免費券 ${p.cards.pass}`, p.cards.half > 0 && `半價券 ${p.cards.half}`].filter(Boolean);
 function players(v) {
-  if (!$('.players')) return; const m = MAPS[v.map], lost = room.hostLost;
-  $('.round').replaceChildren(h('b', { class: lost ? 'lost' : '' }, lost ? '房主斷線，正在交接' : `第 ${Math.min(v.round, v.rounds)} / ${v.rounds} 回合`), h('small', {}, [lastCall(v) && '末班車 ×1.5', ruleNow(v, m), m.name].filter(Boolean).join('・')));
+  if (!$('.players')) return; const m = MAPS[v.map], lost = room.hostLost, rule = ruleNow(v, m), now = !lastCall(v) ? [rule, m.name] : rule ? ['末班車', rule] : ['末班車 ×1.5', m.name];
+  $('.round').replaceChildren(h('b', { class: lost ? 'lost' : '' }, lost ? '房主斷線，正在交接' : `第 ${Math.min(v.round, v.rounds)} / ${v.rounds} 回合`), h('small', {}, now.filter(Boolean).join('・')));
   v.players.forEach((p, i) => {
     const e = $(`.player[data-p="${i}"]`), x = room.seats[i] || {}; if (!e) return;
     const c = CHAR[p.char], cost = c.active.cost, tags = p.out ? [] : states(p, x), total = brief(worth(v, i)), key = JSON.stringify([p.name, p.cash, p.energy, p.out, tags, total, i === room.seat, x.ai]);
@@ -211,9 +211,14 @@ const HOW = { builder: 'up', idol: 'fest', thief: 'down', hacker: 'dark', banker
 // ── 操作面板 ──
 function send(a) {
   const s = room.state, q = s.pending;
-  if (ui.sent !== null || s.n !== ui.asked || (a.type !== 'roll' || q?.again) && performance.now() - ui.at < 250) return; // 畫面還停在上一題，或剛換題就按到，多半是連點
-  pick = null; ui.dest = undefined; ui.sent = room.state.n; ui.key = ''; unpeek(); board.setTargets(null); board.setReach(); put('…'); room.play(a);
+  if (!ui.open || ui.sent !== null || s.n !== ui.asked || (a.type !== 'roll' || q?.again) && performance.now() - ui.at < 250) return; // 畫面還停在上一題，或剛換題就按到，多半是連點
+  pick = null; ui.dest = undefined; ui.sent = room.state.n; ui.key = ''; ui.open = false; unpeek(); board.setTargets(null); board.setReach(); put('…'); room.play(a);
   if (room?.isHost && ui.sent !== null) { ui.sent = null; panel(); } // 沒被接受，把選項還給玩家
+}
+// 我還沒按，這一題就過了（想太久被代打，或剛開託管）：選到一半的目標作廢，馬上換掉畫面，免得按到過期的按鈕
+function moot(u) {
+  if (!ui.open) return; const late = u.ev.some(e => e.t === 'timeout' && e.p === room.seat);
+  ui.open = false; pick = null; ui.dest = undefined; ui.key = ''; board.setTargets(null); board.setReach(); put(late ? '想太久了，這一步由電腦代打' : '…');
 }
 // 換掉面板內容。數字鍵依序對應各個按鈕，焦點留在面板裡
 function put(q, ...kids) { // 第一個 em 是提示標籤，放在題目旁邊
@@ -236,6 +241,7 @@ function panel() {
   if (s.win) return put('本局結束', h('div', { class: 'row' }, btn('看結算', () => result(s), 'main'), room.isHost && btn('再來一局', () => room.again())));
   if (!q) return;
   if (!manual) return idle(s, q);
+  ui.open = true;
   const P = s.players[q.p], m = MAPS[s.map], T = i => m.tiles[i].name;
   if (q.type === 'pick') pick ??= { forced: true, how: HOW[q.why], list: q.list, title: { fest: `${m.fest}要辦在哪？`, quake: '要拆哪一座？', upgrade: '哪一座要加蓋？' }[q.why], ok: { fest: '辦在這裡', quake: '拆這座', upgrade: '加蓋這座' }[q.why], go: i => send({ type: 'pick', i }) };
   if (q.type === 'sell') pick ??= { forced: true, how: 'sell', list: q.list, title: `要付 ${wan(q.amt)}，還差 ${wan(q.amt - P.cash)}`, sub: '選要賣掉的地產。', ok: '賣掉', go: i => send({ type: 'sell', i }), extra: () => btn('幫我選', () => send({ type: 'auto' }), 'alt') };
@@ -281,7 +287,7 @@ function panel() {
   }
 }
 function idle(s, q) {
-  ui.auto = subbed();
+  ui.auto = subbed(); ui.open = false;
   const me = mySeat(s), P = s.players[q.p], gone = room.seat >= 0 && !me, wait = q.p === room.seat ? '快輪到你了' : [h('span', { style: `color:${INKS[q.p]}` }, MARKS[q.p]), ` 等 ${P.name} 出手…`];
   put(ui.auto && me ? (room.auto ? '電腦代打中' : '你一陣子沒出手，電腦先代打') : gone ? '你已經破產，正在觀戰' : wait,
     ui.auto && me && btn('換我自己來', () => { room.setAuto(false); refresh(); }, 'main', { 'data-go': true }),
@@ -395,12 +401,19 @@ addEventListener('beforeunload', () => { if (room) keep(); });
 addEventListener('hashchange', () => { const c = location.hash.slice(1).toUpperCase(); if (/^[2-9A-HJ-NP-Z]{6}$/.test(c) && room?.code !== c) join(c); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && room) room.hello(); });
 (async () => {
-  const c = location.hash.slice(1).toUpperCase(), ok = /^[2-9A-HJ-NP-Z]{6}$/.test(c), snap = store.get('room2', null, sessionStorage);
+  const c = location.hash.slice(1).toUpperCase(), ok = /^[2-9A-HJ-NP-Z]{6}$/.test(c), snap = store.get('room3', null, sessionStorage);
   if (snap && Date.now() - snap.at < 36e5 && (snap.code || null) === (ok ? c : null)) {
-    const r = newRoom(snap.code); if (snap.phase === 'play' && snap.state) { waiting('正在回到對局'); r.cb.update({ ev: [], s: snap.state, left: 0, reset: true }); } else waiting('正在回到房間');
-    await r.resume(snap); keep(); return;
+    const r = newRoom(snap.code), bad = e => { if (room === r) drop(e.reason); }; r.resumed = true; addEventListener('unhandledrejection', bad); setTimeout(() => removeEventListener('unhandledrejection', bad), 8000);
+    try {
+      if (snap.phase === 'play') { waiting('正在回到對局'); playable(snap.state); r.cb.update({ ev: [], s: snap.state, left: 0, reset: true }); } else waiting('正在回到房間');
+      await r.resume(snap); if (room === r) keep();
+    } catch (e) { if (room === r) drop(e); }
+    return;
   }
   if (ok) return prefs.name ? join(c) : invited(c);
   home();
 })();
+// 存下來的進度可能是舊版或壞掉的。先拿一份複本讓電腦試走幾步，走不動就別接回去
+function playable(s) { s = structuredClone(s); for (let k = 0; k < 24 && !s.win; k++) apply(s, chooseAction(s, 'normal')); }
+function drop(e) { console.error(e); const c = room?.code; closeRoom(false); if (c) invited(c); else home(); toast('上次的進度接不回來，請重新開始'); }
 function invited(c) { home(); history.replaceState(null, '', '#' + c); $('#code').value = c; $('#name').focus(); toast('輸入名字後按「加入」'); }
