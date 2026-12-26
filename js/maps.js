@@ -1,5 +1,6 @@
-// 三張地圖。盤面格局共用，城市、地標、特殊規則各自不同。
+// 地圖資料。盤面格局共用，城市、地標、特殊規則各自不同；規則的效果寫在 engine.js，用 rule.id 對應。
 // 金額單位一律是「萬」。
+import { US } from './maps-us.js';
 
 export const N = 32;
 export const CORNER = { START: 0, JAIL: 8, FEST: 16, STATION: 24 };
@@ -108,8 +109,9 @@ function build(id, raw) {
   return { id, ...raw, tiles };
 }
 
-export const MAPS = Object.fromEntries(Object.entries(RAW).map(([id, raw]) => [id, build(id, raw)]));
+export const MAPS = Object.fromEntries(Object.entries({ ...RAW, ...US }).map(([id, raw]) => [id, build(id, raw)]));
 export const MAP_IDS = Object.keys(MAPS);
+export const REGIONS = [{ id: 'asia', name: '亞洲', maps: Object.keys(RAW) }, { id: 'us', name: '美國', maps: Object.keys(US) }];
 
 const own = LAYOUT.map((k, i) => [k, i]).filter(([k]) => k[0] === 'c' && k !== 'chance' || k === 'r');
 export const PROPS = own.map(([, i]) => i);
