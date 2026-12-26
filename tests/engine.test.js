@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, apply, toll, propsOf, skillTargets, threatsOf, worth, START_CASH, SALARY, GOLD, STOCKS, landPrice, invested } from '../js/engine.js';
 import { chooseAction } from '../js/ai.js';
 import { CHARS } from '../js/characters.js';
-import { MAPS, MAP_IDS, CORNER, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
+import { MAPS, MAP_IDS, REGIONS, CORNER, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
 import { GEO } from '../js/geo.js';
 import { dur } from '../js/timing.js';
 
@@ -22,6 +22,9 @@ test('每張地圖格局完整，名稱不重複，都有地圖座標與特殊�
     assert.equal(new Set(names).size, 23);
     for (const i of PROPS) { assert.ok(m.tiles[i].name && GEO[m.id].pins[i]); if (m.tiles[i].kind === 'city') assert.ok(m.tiles[i].mark); }
   }
+  assert.deepEqual(REGIONS.flatMap(r => r.maps).sort(), [...MAP_IDS].sort(), '選單分區剛好涵蓋所有地圖');
+  assert.equal(new Set(MAP_IDS.map(id => MAPS[id].rule.id)).size, MAP_IDS.length); assert.deepEqual(new Set(MAP_IDS.map(id => MAPS[id].rule.id)), new Set(RULES));
+  LINES.forEach((ln, k) => ln.forEach(i => MAP_IDS.forEach(id => { const x = MAPS[id].tiles[i].name; assert.ok([...x].length <= (k % 2 ? 5 : 3), `${id} ${x} 太長，格子放不下`); })));
   assert.equal(GROUPS.flat().length + RESORTS.length, 23);
   assert.equal(LINES.flat().length, 23);
 });
