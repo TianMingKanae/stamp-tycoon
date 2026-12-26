@@ -2,7 +2,7 @@
 // 內容用房號推導出的金鑰做 AES-GCM 加密，中繼站只看得到亂碼。
 import { Mqtt } from './mqtt.js';
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
-const VER = 'stamp-tycoon/v2/'; // 規則數值改動時加一，新舊版本才不會進到同一間房
+const VER = 'stamp-tycoon/v3/'; // 規則數值改動時加一，新舊版本才不會進到同一間房
 const enc = new TextEncoder(), dec = new TextDecoder();
 const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 
