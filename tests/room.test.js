@@ -9,7 +9,7 @@ const seeded = a => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >
 // 假的時鐘與網路：訊息要 60 到 400 毫秒才到，會掉包，同一對之間不會亂序。
 // cut：斷網；frozen：頁面停住，期間的訊息掉光（'hold' 則是積到醒來一次收）；noplay：人在但不出手。
 class World {
-  t = 1e6; rooms = []; q = []; bus = new Map(); cut = new Set(); drop = 0; last = new Map(); k = 0;
+  t = 1.8e12; rooms = []; q = []; bus = new Map(); cut = new Set(); drop = 0; last = new Map(); k = 0;
   constructor(seed = 1) { this.rnd = seeded(seed * 7919); }
   now = () => this.t;
   at(ms, f, to) { this.q.push({ at: this.t + ms, k: this.k++, f, to }); }

@@ -33,6 +33,7 @@ function okState(s) {
     && who(s.turn) && [s.round, s.rounds, s.n].every(v => int(v, 0, 1e6)) && int(s.fest?.i, -1, N - 1) && num(s.fest.m) && int(s.market, -1, N - 1)
     && list(s.queue, x => x && typeof x.k === 'string') && (!s.last || (s.last.length === 2 && list(s.last, d => int(d, 1, 6)))) && (!s.win || who(s.win.p))
     && (!q || (who(q.p) && typeof q.type === 'string' && (!has(ASK, q.type) || !!ASK[q.type](q))))
+    && (s.gold === undefined || int(s.gold, -1, N - 1)) && (s.storm === undefined || int(s.storm, -1, 3)) && (s.stock === undefined || num(s.stock)) // 只有部分地圖有
     && (s.hist === undefined || list(s.hist, r => list(r, num, SEATS), 200)) && s.players.every(p => p.st === undefined || (p.st && Object.values(p.st).every(num)));
 }
 const okEvent = (e, k) => e && typeof e.t === 'string' && (e.p === undefined || int(e.p, 0, k - 1)) && (e.t !== 'move' || (list(e.path, i => int(i, 0, N - 1)) && e.path.length));
@@ -40,7 +41,7 @@ const okEvent = (e, k) => e && typeof e.t === 'string' && (e.p === undefined || 
 export class Room {
   // cb：room() 名單變動、update({ev,s,left}) 遊戲推進、emote(seat,k)、status(n)、error(msg)
   constructor({ me, code = null, cb = {}, now = Date.now, openRelay = null, rnd = Math.random }) {
-    Object.assign(this, { me: { ...me, name: clean(me.name) }, code, cb, now, openRelay, rnd });
+    Object.assign(this, { me: { ...me, name: clean(me.name), char: has(CHAR, me.char) ? me.char : CHARS[0].id }, code, cb, now, openRelay, rnd });
     this.epoch = 0; this.seq = 0; this.phase = 'lobby'; this.hostId = null; this.seats = []; this.state = null; this.src = '';
     this.cfg = { map: 'tw', rounds: 25, level: 'normal', speed: 1 }; this.auto = false;
     this.lastHost = 0; this.byeAt = 0; this.seenAt = new Map(); this.peers = new Map(); this.miss = new Map(); this.lastBeat = 0; this.readyAt = 0; this.deadline = 0; this.closed = false;
@@ -132,7 +133,7 @@ export class Room {
   // 自己的 id 從別的分頁冒出來（複製分頁會連身分一起複製）：後開的留下，先開的停手。
   // 重新整理時舊的那個已經不在，就算它的訊息晚到，也不會讓新的停下來。
   twin(x) {
-    if (!list(x, num, 2) || !(x[0] > this.x[0] || (x[0] === this.x[0] && x[1] > this.x[1]))) return;
+    if (!list(x, Number.isFinite, 2) || !(x[0] > this.x[0] || (x[0] === this.x[0] && x[1] > this.x[1]))) return;
     this.closed = true; this.relay?.close(); this.cb.error?.('dup');
   }
   admit(m) {
@@ -253,7 +254,7 @@ export class Room {
   }
   sendAct() { this.send({ t: 'act', act: this.lastAct.act, n: this.lastAct.n }); }
   setAuto(v) { // 託管。自己被判定離開時，按開或關都算回來了；back 會跟著 hi 一直送，直到房主的名單上解除
-    this.auto = !!v; if (this.isHost) this.human(this.seat); else if (this.seat >= 0) { this.back = true; this.hello(); }
+    this.auto = !!v; if (this.isHost) this.human(this.seat); else if (this.seat >= 0) { delete this.seats[this.seat].away; this.back = true; this.hello(); }
     this.cb.room?.();
   }
   emote(k) { this.send({ t: 'emo', k }); this.cb.emote?.(this.seat, k); if (this.isHost) this.human(this.seat); }

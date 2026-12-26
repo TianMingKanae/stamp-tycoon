@@ -19,7 +19,7 @@ export async function openRelay(code, { onMessage, onStatus, brokers = BROKERS }
       catch (e) { if (e instanceof SyntaxError || e.name === 'OperationError') return; console.error(e); }
     });
   };
-  const count = () => cs.filter(c => c.up).length, status = () => onStatus?.(count());
+  let told = -1; const count = () => cs.filter(c => c.up).length, status = () => { const n = count(); if (n !== told) onStatus?.(told = n); }; // 壞掉的中繼站會一直重試，數目沒變就不必通知
   for (const b of brokers) cs.push(new Mqtt(b, topic, { onMessage: recv, onState: status }));
   // 房間的 tick 也會呼叫這裡（走 Worker，背景分頁不會被放慢），這個計時器只是保底
   const tick = () => { const alone = !count(); cs.forEach(c => c.tick(alone)); }, timer = setInterval(tick, 1000);
