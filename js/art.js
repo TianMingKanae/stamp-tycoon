@@ -35,7 +35,8 @@ export const ICON = {
   resort: I('<path d="M1 20L9 6l4 7 3-4 7 11z" fill="currentColor"/>'),
   sound: I('<path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path class="on" d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   help: I('<path d="M8 9a4 4 0 1 1 5.5 3.7Q12 13.5 12 15.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="20" r="1.7" fill="currentColor"/>'),
-  exit: I('<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'),
+  menu: I('<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
+  dice: I('<rect x="3" y="3" width="18" height="18" rx="4.5" fill="currentColor"/><g fill="var(--paper)"><circle cx="8" cy="8" r="1.8"/><circle cx="16" cy="8" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="8" cy="16" r="1.8"/><circle cx="16" cy="16" r="1.8"/></g>'),
   chat: I('<path d="M3 4h18v13H11l-5 4v-4H3z" fill="currentColor"/>'),
 };
 const house = (x, w, h) => `<path d="M${x} ${14}v${-h}l${w / 2} -4l${w / 2} 4v${h}z"/>`;
@@ -43,3 +44,20 @@ export const LEVEL_ART = ['', `<svg viewBox="0 0 30 15">${house(10, 10, 6)}</svg
   '<svg viewBox="0 0 30 15"><path d="M15 0l2.2 4.6 5 .7-3.6 3.5.9 5L15 11.4l-4.5 2.4.9-5-3.6-3.5 5-.7z"/></svg>'];
 const PIP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 export const dieFace = n => `<svg viewBox="0 0 60 60"><rect x="2" y="2" width="56" height="56" rx="13" fill="#fff"/>${PIP[n].map(k => `<circle cx="${15 + 15 * (k % 3)}" cy="${15 + 15 * Math.floor(k / 3)}" r="${n === 1 ? 8 : 5.5}" fill="${n === 1 ? '#d63a2c' : '#23303a'}"/>`).join('')}</svg>`;
+
+// 結算的資產走勢。hist 每回合一列，破產後為 0，線畫到那裡為止；標名放右側，太近就錯開並用細線連回去。
+export const MARK_PATH = ['<circle r="5"/>', '<path d="M0-6l5.8 10.4H-5.8z"/>', '<path d="M-4.8-4.8h9.6v9.6h-9.6z"/>', '<path d="M0-6.4L6.4 0 0 6.4-6.4 0z"/>'];
+const esc = t => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+export function trend(hist, names, W, H, unit) {
+  const max = Math.max(...hist.flat(), 1), step = [1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000, 200000].find(x => max / x <= 4) || 500000, top = Math.ceil(max / step) * step;
+  const L = 44, R = W - 78, T = 10, B = H - 22, n = hist.length - 1, x = k => L + (R - L) * k / n, y = v => B - (B - T) * v / top;
+  const lines = names.map((name, p) => { const dead = hist.findIndex(row => !row[p]), end = dead < 0 ? n : dead; return { p, name, end, pts: hist.slice(0, end + 1).map((row, k) => [x(k), y(row[p])]) }; });
+  const tags = lines.map(l => ({ ...l, ty: l.pts.at(-1)[1] })).sort((a, b) => a.ty - b.ty), gap = 16;
+  tags.forEach((t, k) => { t.ty = Math.max(t.ty, k ? tags[k - 1].ty + gap : T + 4); });
+  for (let k = tags.length - 1, lim = B; k >= 0; k--, lim -= gap) tags[k].ty = Math.min(tags[k].ty, lim);
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step), xs = [...new Set([0, Math.round(n / 2), n])];
+  return { x, n, L, R, svg: `<svg viewBox="0 0 ${W} ${H}" class="trend" aria-hidden="true">${ticks.map(v => `<path class="grid" d="M${L} ${y(v)}H${R}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${unit(v)}</text>`).join('')}
+    ${xs.map(k => `<text x="${x(k)}" y="${H - 5}" text-anchor="middle">${k === 0 ? '開局' : k === n ? '結束' : `第 ${k + 1} 回合`}</text>`).join('')}<path class="hair" d="M0 ${T}V${B}" hidden/>
+    ${lines.map(l => `<g style="color:${INKS[l.p]}"><path class="ln" d="M${l.pts.map(q => q.map(a => a.toFixed(1)).join(' ')).join('L')}"/></g>`).join('')}
+    ${tags.map(t => { const [ex, ey] = t.pts.at(-1); return `${Math.abs(t.ty - ey) > 3 || ex < R - 3 ? `<path class="lead" d="M${ex} ${ey}L${R + 9} ${t.ty}"/>` : ''}<g class="dot" style="color:${INKS[t.p]}" transform="translate(${ex} ${ey})">${MARK_PATH[t.p]}</g><text class="who" x="${R + 12}" y="${t.ty + 4}">${esc([...t.name].slice(0, 5).join(''))}</text>`; }).join('')}</svg>` };
+}
