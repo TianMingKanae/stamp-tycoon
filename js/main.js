@@ -1,6 +1,6 @@
 import { MAPS, MAP_IDS, REGIONS, GROUP_COLORS, GROUPS, N, CORNER } from './maps.js';
 import { CHARS, CHAR } from './characters.js';
-import { apply, toll, canSkill, skillTargets, landPrice, invested, sellValue, takeoverCost, worth, propsOf, alive, threatsOf, surge, lastCall, bloomGroup, LEVEL_NAMES, SALARY, BAIL, FARE, MAX_ENERGY, AIMS } from './engine.js';
+import { apply, toll, canSkill, skillTargets, landPrice, invested, sellValue, takeoverCost, worth, propsOf, alive, threatsOf, surge, lastCall, bloomGroup, LEVEL_NAMES, SALARY, BAIL, FARE, MAX_ENERGY, AIMS, LUCK } from './engine.js';
 import { AI_LEVELS, chooseAction } from './ai.js';
 import { Room, newCode, EMOTES } from './room.js';
 import { openRelay } from './relay.js';
@@ -143,7 +143,7 @@ function menu() {
 }
 // 地圖特殊規則目前的狀況，放在最上面那一行
 function ruleNow(v, m) {
-  const at = i => m.tiles[i].name, k = +m.rule.desc.match(/每 (\d+) 回合/)?.[1] || 0, nx = k && v.round + k - ((v.round - 1) % k), soon = nx && nx <= v.rounds && `第 ${nx} 回合`;
+  const at = i => m.tiles[i].name, k = m.rule.every > 1 ? m.rule.every : 0, nx = k && v.round + k - ((v.round - 1) % k), soon = nx && nx <= v.rounds && `第 ${nx} 回合`;
   switch (m.rule.id) {
     case 'market': return v.market >= 0 && `夜市在${at(v.market)}`;
     case 'bloom': return `櫻花在${GROUPS[bloomGroup(v)].map(at).join('、')}`;
@@ -206,7 +206,7 @@ function choice(s, x, how) { // 選單裡的一個選項：名稱、數字、排
     default: return { ...base, sub: `過路費 ${brief(now)}`, v: now };
   }
 }
-const luck = P => Math.round((P.char === 'conductor' ? CHAR.conductor.passive.v : .35) * 100); // 力道會中的機率
+const luck = P => Math.round((P.char === 'conductor' ? CHAR.conductor.passive.v : LUCK) * 100); // 力道會中的機率
 const HOW = { builder: 'up', idol: 'fest', thief: 'down', hacker: 'dark', banker: 'buy', taoist: 'opp', conductor: 'total', upgrade: 'up', quake: 'down', fest: 'fest' };
 
 // ── 操作面板 ──
@@ -393,7 +393,7 @@ function help() {
   sheet('怎麼玩', h('div', { class: 'help' },
     h('p', {}, '擲骰前進，停在沒人的城市就能買下來蓋房子。別人踩到要付過路費，付完還可以加價收購那座城市。'),
     h('h3', {}, '獲勝方法'), h('ul', {}, ['對手全部破產', '獨佔棋盤的任一整排', '集滿四個景點', '湊滿三個完整色組', '回合結束時總資產最高'].map(x => h('li', {}, x))),
-    h('h3', {}, '小技巧'), h('ul', {}, ['擲骰前選力道，35% 機率落在你要的範圍。', '蓋到飯店後再踩一次，就能蓋不會被收購的地標。', '每回合恢復 1 點體力，付過路費再多 1 點，存夠就能放技能。', '擲出雙數可以再擲一次，連三次會受困。', '先走的人先挑地，所以第二位起手有 1 張半價券，第三、四位有 2 張。', '輪到你時，棋盤上的 2 到 12 就是各點數會停的格子：紅底方塊要付過路費，黃色是目前力道瞄準的範圍。', '可以用鍵盤玩：Enter 或空白鍵擲骰，數字鍵選選項，Esc 取消或關閉視窗。', '過路費以總造價計算：空地 40%、民宿 55%、旅館 70%、飯店 85%、地標 100%。', '最後 5 回合是末班車，過路費 ×1.5。'].map(x => h('li', {}, x))),
+    h('h3', {}, '小技巧'), h('ul', {}, [`擲骰前選力道，${LUCK * 100}% 機率落在你要的範圍。`, '蓋到飯店後再踩一次，就能蓋不會被收購的地標。', '每回合恢復 1 點體力，付過路費再多 1 點，存夠就能放技能。', '擲出雙數可以再擲一次，連三次會受困。', '先走的人先挑地，所以第二位起手有 1 張半價券，第三、四位有 2 張。', '輪到你時，棋盤上的 2 到 12 就是各點數會停的格子：紅底方塊要付過路費，黃色是目前力道瞄準的範圍。', '可以用鍵盤玩：Enter 或空白鍵擲骰，數字鍵選選項，Esc 取消或關閉視窗。', '過路費以總造價計算：空地 40%、民宿 55%、旅館 70%、飯店 85%、地標 100%。', '最後 5 回合是末班車，過路費 ×1.5。'].map(x => h('li', {}, x))),
     h('h3', {}, '各地規則'), h('ul', {}, MAP_IDS.map(id => h('li', {}, h('b', {}, `${MAPS[id].name}・${MAPS[id].rule.name}：`), MAPS[id].rule.desc))),
     h('h3', {}, '角色技能'), CHARS.map(c => h('div', { class: 'hc' }, pic(c.id), h('div', {}, h('b', {}, c.name), skillRows(c))))));
 }

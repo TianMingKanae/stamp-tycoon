@@ -6,7 +6,7 @@ export const US = {
   ca: {
     name: '加州', sub: '太平洋公路',
     jail: '大霧封橋', jailText: '金門大橋起大霧，列車停駛', fest: '電影節', station: '和風號',
-    rule: { id: 'gold', name: '淘金熱', desc: '每 3 回合，一格地產傳出金礦，第一個停在那裡的人領 1,500 萬。' },
+    rule: { id: 'gold', every: 3, name: '淘金熱', desc: '每 3 回合，一格地產傳出金礦，第一個停在那裡的人領 1,500 萬。' },
     theme: { bg: '#84440f', bg2: '#69350a', sea: '#d8ecf3', land: '#e8b863', edge: '#b98530', accent: '#ffd867' },
     cities: [
       ['尤里卡', 40.8, -124.16, '卡森豪宅'], ['雷丁', 40.59, -122.39, '日晷橋'],
@@ -29,7 +29,7 @@ export const US = {
   tx: {
     name: '德州', sub: '孤星公路',
     jail: '沙塵暴', jailText: '沙塵暴來襲，列車停駛', fest: '牛仔節', station: '德州之鷹',
-    rule: { id: 'oil', name: '油井噴發', desc: '每 3 回合，一座有主人的城市噴出石油，地主立刻領兩倍地價。' },
+    rule: { id: 'oil', every: 3, name: '油井噴發', desc: '每 3 回合，一座有主人的城市噴出石油，地主立刻領兩倍地價。' },
     theme: { bg: '#4a4b1c', bg2: '#393a14', sea: '#e9ecd6', land: '#c6b05f', edge: '#96823a', accent: '#ffb454' },
     cities: [
       ['馬爾法', 30.31, -104.02, '神祕光觀景台'], ['阿比林', 32.45, -99.73, '邊疆德州館'],
@@ -52,7 +52,7 @@ export const US = {
   ny: {
     name: '紐約州', sub: '帝國特快',
     jail: '暴風雪', jailText: '暴風雪來襲，列車停駛', fest: '跨年倒數', station: '中央車站',
-    rule: { id: 'stock', name: '華爾街', desc: '每 4 回合股市變動一次，經過起點領的錢會變成 0.5 到 2.5 倍。' },
+    rule: { id: 'stock', every: 4, name: '華爾街', desc: '每 4 回合股市變動一次，經過起點領的錢會變成 0.5 到 2.5 倍。' },
     theme: { bg: '#333a44', bg2: '#262c34', sea: '#dfe6ec', land: '#93a7b8', edge: '#647a8c', accent: '#ffd21f' },
     cities: [
       ['寧靜湖', 44.28, -73.98, '奧運跳台'], ['尤蒂卡', 43.1, -75.23, '聯合車站'],
@@ -75,7 +75,7 @@ export const US = {
   fl: {
     name: '佛州', sub: '陽光海岸',
     jail: '大雷雨', jailText: '午後大雷雨，列車停駛', fest: '嘉年華', station: '光明線',
-    rule: { id: 'storm', name: '颶風季', desc: '每 4 回合預告颶風路徑，下一回合那一排的房屋各少一層，地標不受影響。' },
+    rule: { id: 'storm', every: 4, name: '颶風季', desc: '每 4 回合預告颶風路徑，下一回合那一排的房屋各少一層，地標不受影響。' },
     theme: { bg: '#8a2c5c', bg2: '#6e2049', sea: '#cdeeec', land: '#f3a6b8', edge: '#cf7590', accent: '#ffe27a' },
     cities: [
       ['奧卡拉', 29.19, -82.14, '銀泉玻璃船'], ['萊克蘭', 28.04, -81.95, '萊特建築群'],
@@ -98,7 +98,7 @@ export const US = {
   hi: {
     name: '夏威夷', sub: '跳島航線',
     jail: '火山警報', jailText: '火山灰擋住航道，班機停飛', fest: '草裙舞節', station: '跳島機',
-    rule: { id: 'wave', name: '大浪來了', desc: '每 3 回合來一次大浪，把大家往前沖 1 到 3 格，受困的人不動。被沖過去不算停留，經過起點照樣領錢。' },
+    rule: { id: 'wave', every: 3, name: '大浪來了', desc: '每 3 回合來一次大浪，把大家往前沖 1 到 3 格，受困的人不動。被沖過去不算停留，經過起點照樣領錢。' },
     theme: { bg: '#0a5688', bg2: '#07436b', sea: '#cdeaf6', land: '#5bb58d', edge: '#358a66', accent: '#ffb99f' },
     cities: [
       ['哈納', 20.76, -155.99, '黑沙灘'], ['帕霍亞', 19.5, -154.95, '熔岩樹公園'],
@@ -116,6 +116,7 @@ export const US = {
       birthday: ['烤豬盛宴', '壽星最大，每人包禮金給你。'], repair: ['白蟻啃屋', '熱帶木屋的宿命，每一層都要修。'],
       quake: quake('熔岩改道', '往城裡來了。'), energy: ['彩虹刨冰', '三種口味加煉乳，精神都來了。'],
       upgrade: upgrade('度假村進駐'),
+      start: ['直達起點', '搭上回程班機，回起點領薪水。'], jail: ['班機停飛', '前往受困格，停留等待。'], station: ['轉機通知', '直接前往跳島機。'], fwd: ['順風', '往前 3 格。'],
     },
   },
 };

@@ -10,7 +10,7 @@ export const TOLL_RATE = [0.4, 0.55, 0.7, 0.85, 1]; // 過路費 / 累計投入�
 const RESORT_TOLL = 0.3;                          // 景點過路費 / 售價，每多一處加倍
 export const GOLD = 1500, OIL = 2, STOCKS = [0.5, 1, 1.5, 2, 2.5]; // 金礦獎金、油井噴發是地價的幾倍、華爾街的薪水倍數
 const SELL_RATE = 0.6;
-const LUCK = 0.35;                                // 骰子控制成功率
+export const LUCK = 0.35;                         // 骰子控制成功率
 const PV = id => CHAR[id].passive.v, AV = id => CHAR[id].active.v; // 角色的數值寫在 characters.js
 export const AIMS = { low: [2, 5], mid: [6, 8], high: [9, 12] };
 export const CARD_IDS = ['gift', 'fine', 'birthday', 'repair', 'quake', 'energy', 'upgrade', 'pass', 'half', 'start', 'jail', 'fest', 'station', 'fwd', 'back'];
@@ -36,7 +36,7 @@ export const alive = s => s.players.flatMap((p, i) => (p.out ? [] : [i]));
 // ───────── 查詢 ─────────
 export const lastCall = s => s.round > s.rounds - 5; // 末班車：最後 5 回合過路費 ×1.5
 export const ruleOf = s => MAPS[s.map].rule.id; // 地圖特殊規則一律看 rule.id，加地圖不用改引擎
-export const surge = s => (ruleOf(s) === 'surge' ? 1 + 0.15 * Math.floor((s.round - 1) / 4) : 1);
+export const surge = s => (ruleOf(s) === 'surge' ? 1 + 0.15 * Math.floor((s.round - 1) / MAPS[s.map].rule.every) : 1);
 export const landPrice = (s, i) => r10(tileOf(s, i).price * surge(s));
 export const invested = (s, i, l = s.tiles[i].l) => (tileOf(s, i).kind === 'resort' ? landPrice(s, i) : r10(landPrice(s, i) * INVEST[l]));
 export const buildCost = (s, p, i, from, to) =>
@@ -182,30 +182,30 @@ function newRound(s, ev) {
   record(s);
 }
 const any = (s, list) => list[Math.floor(rand(s) * list.length)];
-const every = (s, k) => (s.round - 1) % k === 0;
+const due = s => (s.round - 1) % MAPS[s.map].rule.every === 0;
 const RULE = { // 每個新回合開始時執行
   market(s, ev) {
-    if (!every(s, 3)) return;
+    if (!due(s)) return;
     const c = PROPS.filter(i => s.tiles[i] && tileOf(s, i).kind === 'city' && i !== s.market);
     if (c.length) { s.market = any(s, c); ev.push({ t: 'rule', k: 'market', i: s.market }); }
   },
   bloom(s, ev) { ev.push({ t: 'rule', k: 'bloom', g: bloomGroup(s) }); },
-  surge(s, ev) { if (every(s, 4)) ev.push({ t: 'rule', k: 'surge', x: surge(s) }); },
-  gold(s, ev) { if (every(s, 3)) { s.gold = any(s, PROPS.filter(i => i !== s.gold)); ev.push({ t: 'rule', k: 'gold', i: s.gold }); } },
+  surge(s, ev) { if (due(s)) ev.push({ t: 'rule', k: 'surge', x: surge(s) }); },
+  gold(s, ev) { if (due(s)) { s.gold = any(s, PROPS.filter(i => i !== s.gold)); ev.push({ t: 'rule', k: 'gold', i: s.gold }); } },
   oil(s, ev) {
-    const c = every(s, 3) ? PROPS.filter(i => s.tiles[i] && tileOf(s, i).kind === 'city') : []; if (!c.length) return;
+    const c = due(s) ? PROPS.filter(i => s.tiles[i] && tileOf(s, i).kind === 'city') : []; if (!c.length) return;
     const i = any(s, c), p = s.tiles[i].o; ev.push({ t: 'rule', k: 'oil', i, p }); cash(s, ev, p, landPrice(s, i) * OIL, 'oil');
   },
-  stock(s, ev) { if (every(s, 4)) { s.stock = any(s, STOCKS.filter(x => x !== s.stock)); ev.push({ t: 'rule', k: 'stock', x: s.stock }); } },
+  stock(s, ev) { if (due(s)) { s.stock = any(s, STOCKS.filter(x => x !== s.stock)); ev.push({ t: 'rule', k: 'stock', x: s.stock }); } },
   storm(s, ev) { // 先讓上一回合預告的登陸，再看要不要預告下一個
     if (s.storm >= 0) {
       const line = s.storm; s.storm = -1; ev.push({ t: 'rule', k: 'storm', line, on: 1 });
       for (const i of LINES[line]) { const x = s.tiles[i]; if (x && x.l > 0 && x.l < 4) setTile(s, ev, i, x.o, x.l - 1, 'storm'); }
     }
-    if (every(s, 4) && s.round < s.rounds) { s.storm = Math.floor(rand(s) * LINES.length); ev.push({ t: 'rule', k: 'storm', line: s.storm, on: 0 }); }
+    if (due(s) && s.round < s.rounds) { s.storm = Math.floor(rand(s) * LINES.length); ev.push({ t: 'rule', k: 'storm', line: s.storm, on: 0 }); }
   },
   wave(s, ev) { // 只換位置：不算停留，小飛也摸不到錢
-    if (!every(s, 3)) return;
+    if (!due(s)) return;
     const n = 1 + Math.floor(rand(s) * 3); ev.push({ t: 'rule', k: 'wave', n });
     for (const p of alive(s)) if (!s.players[p].jail) walk(s, ev, p, n, true);
   },

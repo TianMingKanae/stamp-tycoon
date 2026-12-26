@@ -249,3 +249,6 @@ test('強敵明顯勝過輕鬆', () => {
   }
   assert.ok(w > G * 0.6, `強敵勝 ${w}/${G}`);
 });
+test('每張地圖的規則週期和說明文字一致', () => {
+  for (const m of Object.values(MAPS)) assert.ok(m.rule.desc.includes(m.rule.every === 1 ? '每回合' : `每 ${m.rule.every} 回合`), m.name);
+});
