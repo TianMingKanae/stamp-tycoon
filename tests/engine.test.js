@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, apply, toll, propsOf, skillTargets, START_CASH, SALARY, invested } from '../js/engine.js';
+import { createGame, apply, toll, propsOf, skillTargets, threatsOf, worth, START_CASH, SALARY, invested } from '../js/engine.js';
 import { chooseAction } from '../js/ai.js';
 import { CHARS } from '../js/characters.js';
 import { MAPS, MAP_IDS, PROPS, GROUPS, RESORTS, LINES } from '../js/maps.js';
 import { GEO } from '../js/geo.js';
+import { dur } from '../js/timing.js';
 
 const two = (a = 'granny', b = 'banker', o = {}) => createGame({ map: 'tw', seed: 1, players: [{ name: 'A', char: a }, { name: 'B', char: b }], ...o });
 const give = (s, i, o, l = 0) => { s.tiles[i] = { o, l, dark: 0 }; };
@@ -25,24 +26,35 @@ test('隨機亂按也不會壞：不變量全程成立', () => {
   for (let g = 0; g < 240; g++) {
     const np = 2 + g % 3;
     const s = createGame({ map: MAP_IDS[g % 3], seed: g, players: CHARS.slice(g % 5, g % 5 + np).map(c => ({ name: c.id, char: c.id })) });
-    let k = 0;
+    let k = 0; const log = []; if (g % 2) s.players.forEach(p => { p.cash = 3000; }); // 一半的局錢少，破產才會常發生
     while (!s.win) {
       assert.ok(++k < 4000, '沒有無限迴圈');
       const lv = ['easy', 'normal', 'hard'][k % 3], act = chooseAction(s, lv);
       const json = JSON.stringify(s);
       assert.throws(() => apply(s, { type: 'nonsense' }));
       assert.equal(JSON.stringify(s), json, '非法動作不改變狀態');
-      const view = s.players.map(p => p.cash), ev = apply(s, act);
+      const view = s.players.map(p => p.cash), ev = apply(s, act); log.push(...ev);
+      const flow = {}; ev.filter(e => e.t === 'cash').forEach(e => { flow[e.why] = (flow[e.why] || 0) + e.d; });
+      assert.ok(!flow.takeover && !flow.steal, '收購與偷錢是玩家之間轉手，總和為零');
+      if (!ev.some(e => e.t === 'bankrupt')) assert.ok(!flow.toll, '過路費有付就有收');
       ev.filter(e => e.t === 'cash').forEach(e => { view[e.p] += e.d; });
       s.players.forEach((p, i) => {
         assert.ok(Number.isInteger(p.cash) && p.cash >= 0, '現金是非負整數');
-        if (!p.out) assert.equal(view[i], p.cash, '現金事件加總等於實際現金');
-        else assert.equal(propsOf(s, i).length, 0);
+        assert.equal(view[i], p.cash, '現金事件加總等於實際現金，破產歸零也算');
+        if (p.out) assert.equal(propsOf(s, i).length, 0);
         assert.ok(p.energy >= 0 && p.energy <= 8 && p.pos >= 0 && p.pos < 32);
       });
       s.tiles.forEach(t => t && assert.ok(!s.players[t.o].out && t.l >= 0 && t.l <= 4));
+      if (s.pending) assert.ok(!s.players[s.pending.p].out && (s.pending.type === 'sell' || s.pending.p === s.turn), '輪到還在場上的人');
+      if (s.win) assert.equal(ev.at(-1).t, 'win', '獲勝是最後一件事');
     }
     assert.ok(!s.players[s.win.p].out);
+    assert.equal(s.hist.length, Math.min(s.round, s.rounds) + 1, '每回合一列，結束再一列');
+    assert.deepEqual(s.hist.at(-1), s.players.map((p, i) => (p.out ? 0 : worth(s, i))));
+    const sum = (k, f = () => true) => log.filter(e => f(e)).reduce((a, e) => a + e[k], 0), st = k => s.players.reduce((a, p) => a + p.st[k], 0);
+    assert.equal(st('got'), st('paid') + sum('d', e => e.why === 'fans'), '收到的等於付出的加上粉絲應援');
+    assert.equal(st('skills'), log.filter(e => e.t === 'skill').length);
+    s.players.forEach(p => { assert.ok(p.st.top <= p.st.got); assert.equal(p.st.top > 0, p.st.topI >= 0); });
   }
 });
 
@@ -85,6 +97,30 @@ test('付不出來要賣地，賣光還不夠就破產', () => {
   assert.equal(s.tiles[1], null); assert.equal(s.players[1].cash, START_CASH + 50);
   s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; s.queue = [{ k: 'pay', p: 0, to: 1, amt: 50000, why: 'toll' }];
   apply(s, { type: 'pass' }); assert.deepEqual(s.win, { p: 1, kind: 'last' });
+});
+
+test('統計：過路費、最高一筆、買地與技能次數', () => {
+  const s = two('granny', 'idol'), [a, b] = s.players.map(p => p.st); give(s, 31, 1, 1);
+  s.queue = [{ k: 'toll', p: 0, i: 31 }]; s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; apply(s, { type: 'pass' }); // 借一個可跳過的決定來推進佇列
+  assert.equal(a.paid, toll(s, 31)); assert.ok(b.got === a.paid || b.got === a.paid * 2, '粉絲應援算進收入'); assert.equal(b.top, b.got); assert.equal(b.topI, 31); assert.equal(a.topI, -1);
+  s.pending = { type: 'buy', p: 0, i: 1, from: -1, opts: [{ l: 0, c: 300 }] }; apply(s, { type: 'buy', l: 0 }); assert.equal(a.buys, 1);
+  s.pending = { type: 'buy', p: 0, i: 1, from: 0, opts: [{ l: 1, c: 180 }] }; apply(s, { type: 'buy', l: 1 }); assert.equal(a.buys, 1, '加蓋不算買地');
+  s.pending = { type: 'takeover', p: 0, i: 31, c: 100 }; apply(s, { type: 'takeover' }); assert.equal(a.buys, 2);
+  s.pending = { type: 'roll', p: 0 }; s.usedSkill = false; s.players[0].energy = 8; s.players[0].free = false; apply(s, { type: 'skill', x: null }); assert.equal(a.skills, 1);
+  assert.ok(dur({ t: 'timeout', p: 0 }) >= 800);
+});
+
+test('破產時最後一筆過路費只算實際付出的', () => {
+  const s = two(); give(s, 31, 1, 3); s.players[0].cash = 70; s.queue = [{ k: 'pay', p: 0, to: 1, amt: 4000, why: 'toll', i: 31 }];
+  s.pending = { type: 'takeover', p: 0, i: 31, c: 9999 }; apply(s, { type: 'pass' });
+  assert.deepEqual(s.win, { p: 1, kind: 'last' }); assert.equal(s.players[0].st.paid, 70); assert.equal(s.players[1].st.got, 70); assert.equal(s.hist.at(-1)[0], 0);
+});
+
+test('差一格的警告只在真的拿得到時出現', () => {
+  const s = two(); RESORTS.slice(1).forEach(i => give(s, i, 0)); assert.deepEqual(threatsOf(s, 0), [{ kind: 'resort', i: RESORTS[0] }]);
+  give(s, RESORTS[0], 1); assert.deepEqual(threatsOf(s, 0), [], '景點不能收購');
+  LINES[3].filter(i => i !== 31).forEach(i => give(s, i, 0)); give(s, 31, 1, 3); assert.equal(threatsOf(s, 0)[0].i, 31);
+  s.tiles[31].l = 4; assert.deepEqual(threatsOf(s, 0), [], '地標不能收購');
 });
 
 test('每個角色的主動技能都能用，也確實扣體力', () => {

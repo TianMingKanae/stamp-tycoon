@@ -67,7 +67,7 @@ export function threatsOf(s, p) { // 差一格就獨佔獲勝的地方
   const m = RESORTS.filter(i => s.tiles[i]?.o !== p); if (m.length === 1) out.push({ kind: 'resort', i: m[0] });
   const full = GROUPS.filter((_, g) => ownsGroup(s, p, g)).length;
   if (full === 2) GROUPS.forEach((g) => { const q = g.filter(i => s.tiles[i]?.o !== p); if (q.length === 1) out.push({ kind: 'color', i: q[0] }); });
-  return out.filter(t => !(s.tiles[t.i]?.l === 4));
+  return out.filter(({ i }) => !s.tiles[i] || (s.tiles[i].l < 4 && tileOf(s, i).kind === 'city')); // 別人的地標和景點拿不走，不算威脅
 }
 export function skillTargets(s, p) {
   const c = CHAR[s.players[p].char].active, opp = i => s.tiles[i] && s.tiles[i].o !== p;
@@ -91,9 +91,11 @@ export function createGame({ map = 'tw', players, seed = (Math.random() * 2 ** 3
   const s = {
     map, rng: seed | 0, round: 1, rounds, turn: 0, n: 0, usedSkill: false,
     players: players.map(p => ({ name: p.name, char: p.char, cash: START_CASH, pos: 0, laps: 0, energy: 2, jail: 0, fly: false,
-      cards: { pass: 0, half: 0 }, free: false, total: 0, dbl: 0, out: false, threat: '' })),
-    tiles: Array(N).fill(null), fest: { i: -1, m: 1 }, market: -1, pending: null, queue: [], win: null, last: null,
+      cards: { pass: 0, half: 0 }, free: false, total: 0, dbl: 0, out: false, threat: '',
+      st: { got: 0, paid: 0, top: 0, topI: -1, buys: 0, skills: 0 } })),
+    tiles: Array(N).fill(null), fest: { i: -1, m: 1 }, market: -1, pending: null, queue: [], win: null, last: null, hist: [],
   };
+  record(s);
   const ev = [];
   startTurn(s, ev); run(s, ev);
   s.boot = ev;
@@ -126,6 +128,7 @@ function setTile(s, ev, i, o, l, why) {
   if (o < 0) { if (s.fest.i === i) s.fest = { i: -1, m: 1 }; if (s.market === i) s.market = -1; }
   ev.push({ t: 'tile', i, o, l, why });
   if (o >= 0) checkWin(s, ev, o);
+  if (s.win) return;
   for (const p of alive(s)) {
     const th = threatsOf(s, p), key = th.map(x => x.kind + x.i).join();
     if (key !== s.players[p].threat) {
@@ -135,9 +138,10 @@ function setTile(s, ev, i, o, l, why) {
     }
   }
 }
+const record = s => s.hist.push(s.players.map((p, i) => (p.out ? 0 : worth(s, i)))); // 每回合一列總資產，結算畫折線用
 function finish(s, ev, p, kind) {
   if (s.win) return;
-  s.win = { p, kind }; s.pending = null; s.queue = [];
+  s.win = { p, kind }; s.pending = null; s.queue = []; record(s);
   ev.push({ t: 'win', p, kind });
 }
 function checkWin(s, ev, p) {
@@ -172,6 +176,7 @@ function newRound(s, ev) {
   }
   if (s.map === 'jp') ev.push({ t: 'rule', g: bloomGroup(s) });
   if (s.map === 'kr' && (s.round - 1) % 4 === 0) ev.push({ t: 'rule', x: surge(s) });
+  record(s);
 }
 function enterJail(s, ev, p, turns = JAIL_TURNS) {
   s.players[p].pos = CORNER.JAIL; s.players[p].jail = turns;
@@ -242,9 +247,10 @@ const STEP = {
     if (me.free) { me.free = false; ev.push({ t: 'free', p, why: 'skill' }); amt = Math.ceil(amt / 4); }
     if (me.char === 'taoist' && rand(s) < 0.3) { passive(ev, p); return void ev.push({ t: 'free', p, why: 'escape' }); }
     if (me.cards.pass || me.cards.half) return ask(s, 'toll', p, { i, amt });
-    payToll(s, p, t.o, amt);
+    payToll(s, p, i, amt);
   },
-  pay(s, ev, { p, to, amt, why }) {
+  pay(s, ev, q) {
+    const { p, to, amt, why, i } = q;
     const me = s.players[p]; if (me.out || amt <= 0) return;
     if (me.cash >= amt) {
       cash(s, ev, p, -amt, why);
@@ -252,14 +258,16 @@ const STEP = {
         cash(s, ev, to, amt, why);
         if (why === 'toll') {
           me.energy = Math.min(MAX_ENERGY, me.energy + 1);
-          if (s.players[to].char === 'idol' && rand(s) < 0.6) { passive(ev, to); cash(s, ev, to, amt, 'fans'); }
+          let got = amt;
+          if (s.players[to].char === 'idol' && rand(s) < 0.6) { passive(ev, to); cash(s, ev, to, amt, 'fans'); got *= 2; }
+          tally(s, p, to, i, amt, got);
         }
       }
       return;
     }
     const list = propsOf(s, p), total = me.cash + list.reduce((a, i) => a + sellValue(s, i), 0);
-    if (total < amt) return bankrupt(s, ev, p, to, total);
-    next(s, { k: 'pay', p, to, amt, why });
+    if (total < amt) { if (why === 'toll') tally(s, p, to, i, total, total); return bankrupt(s, ev, p, to, total); }
+    next(s, { k: 'pay', ...q });
     ask(s, 'sell', p, { amt, list });
   },
   offer(s, ev, { p, i }) { // 付完過路費後可以收購
@@ -274,13 +282,17 @@ const STEP = {
     startTurn(s, ev);
   },
 };
-const payToll = (s, p, to, amt) => next(s, { k: 'pay', p, to, amt, why: 'toll' });
+const payToll = (s, p, i, amt) => next(s, { k: 'pay', p, to: s.tiles[i].o, amt, why: 'toll', i });
+function tally(s, p, to, i, paid, got) { // 過路費統計。粉絲應援算在收到的人身上，破產時只算實際付出的
+  const a = s.players[p].st, b = s.players[to].st;
+  a.paid += paid; b.got += got; if (got > b.top) { b.top = got; b.topI = i; }
+}
 
 function bankrupt(s, ev, p, to, total) {
   const me = s.players[p];
-  ev.push({ t: 'bankrupt', p, to });
+  cash(s, ev, p, -me.cash, 'liquid'); ev.push({ t: 'bankrupt', p, to });
   if (to >= 0) cash(s, ev, to, total, 'liquid');
-  me.out = true; me.cash = 0; me.jail = 0; me.fly = false; me.again = false; me.threat = '';
+  me.out = true; me.jail = 0; me.fly = false; me.again = false; me.threat = '';
   propsOf(s, p).forEach(i => setTile(s, ev, i, -1, 0, 'liquid'));
   s.queue = s.queue.filter(q => q.p !== p || q.k === 'end');
   const left = alive(s); if (left.length === 1) finish(s, ev, left[0], 'last');
@@ -316,7 +328,7 @@ const push1 = (s, q) => next(s, q);
 
 function useSkill(s, ev, p, x) {
   const me = s.players[p], c = CHAR[me.char];
-  me.energy -= c.active.cost; s.usedSkill = true;
+  me.energy -= c.active.cost; s.usedSkill = true; me.st.skills++;
   ev.push({ t: 'skill', p, x: x ?? null, energy: me.energy });
   switch (c.id) {
     case 'granny': me.free = true; break;
@@ -328,7 +340,7 @@ function useSkill(s, ev, p, x) {
     case 'banker': {
       const o = s.tiles[x].o; if (blocked(s, ev, o)) break;
       const cost = takeoverCost(s, x, 1.3);
-      cash(s, ev, p, -cost, 'takeover'); cash(s, ev, o, cost, 'takeover'); setTile(s, ev, x, p, s.tiles[x].l, 'takeover'); break;
+      cash(s, ev, p, -cost, 'takeover'); cash(s, ev, o, cost, 'takeover'); me.st.buys++; setTile(s, ev, x, p, s.tiles[x].l, 'takeover'); break;
     }
     case 'taoist': if (!blocked(s, ev, x)) { s.players[x].fly = false; enterJail(s, ev, x, 1); } break;
   }
@@ -387,22 +399,22 @@ export function apply(s, act) {
       if (act.type === 'pass') done();
       else if (act.type === 'buy') {
         const o = q.opts.find(x => x.l === act.l); if (!o || o.c > me.cash) bad();
-        done(); cash(s, ev, p, -o.c, 'buy'); setTile(s, ev, q.i, p, o.l, 'buy'); if (!s.win) built(s, ev, p, q.i, o.l);
+        done(); cash(s, ev, p, -o.c, 'buy'); if (q.from < 0) me.st.buys++; setTile(s, ev, q.i, p, o.l, 'buy'); if (!s.win) built(s, ev, p, q.i, o.l);
       } else bad();
       break;
     case 'toll':
-      if (act.type === 'pay') { done(); payToll(s, p, s.tiles[q.i].o, q.amt); }
+      if (act.type === 'pay') { done(); payToll(s, p, q.i, q.amt); }
       else if (act.type === 'card') {
         if (!['pass', 'half'].includes(act.id) || !me.cards[act.id]) bad();
         me.cards[act.id]--; done(); ev.push({ t: 'use', p, id: act.id });
-        if (act.id === 'half') payToll(s, p, s.tiles[q.i].o, Math.ceil(q.amt / 2));
+        if (act.id === 'half') payToll(s, p, q.i, Math.ceil(q.amt / 2));
       } else bad();
       break;
     case 'takeover':
       if (act.type === 'pass') done();
       else if (act.type === 'takeover') {
         const o = s.tiles[q.i].o; done();
-        cash(s, ev, p, -q.c, 'takeover'); cash(s, ev, o, q.c, 'takeover'); setTile(s, ev, q.i, p, s.tiles[q.i].l, 'takeover');
+        cash(s, ev, p, -q.c, 'takeover'); cash(s, ev, o, q.c, 'takeover'); me.st.buys++; setTile(s, ev, q.i, p, s.tiles[q.i].l, 'takeover');
       } else bad();
       break;
     case 'pick':
