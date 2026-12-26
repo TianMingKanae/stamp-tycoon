@@ -278,7 +278,7 @@ function panel() {
         h('p', { class: 'note' + (P.laps < 1 && city ? '' : ' sub') }, P.laps < 1 && city ? '第一圈最多蓋到民宿，經過起點後開放。' : q.opts[0].l === 4 ? '地標不能被收購，也不會被拆。' : `手上現金 ${wan(P.cash)}。`), btn('不要', () => send({ type: 'pass' }))); break;
     }
     case 'toll': put(tell(`${T(q.i)}要收 ${wan(q.amt)}過路費`), facts([['照付後剩', q.amt > P.cash ? '現金不夠' : brief(P.cash - q.amt), q.amt > P.cash], ['免費券', `${P.cards.pass} 張`], ['半價券', `${P.cards.half} 張`]]),
-      h('div', { class: 'row' }, P.cards.pass > 0 && btn('用免費通行券', () => send({ type: 'card', id: 'pass' }), 'alt'), P.cards.half > 0 && btn(`半價付 ${brief(Math.ceil(q.amt / 2))}`, () => send({ type: 'card', id: 'half' }), 'alt')), btn(`照付 ${brief(q.amt)}`, () => send({ type: 'pay' }))); break;
+      h('div', { class: 'row' }, P.cards.pass > 0 && btn('用免費券', () => send({ type: 'card', id: 'pass' }), 'alt'), P.cards.half > 0 && btn(`半價付 ${brief(Math.ceil(q.amt / 2))}`, () => send({ type: 'card', id: 'half' }), 'alt'), btn(`照付 ${brief(q.amt)}`, () => send({ type: 'pay' })))); break;
     case 'takeover': {
       const g = GROUPS[m.tiles[q.i].group];
       put(tell(`要用 ${wan(q.c)}收購${T(q.i)}（${LEVEL_NAMES[s.tiles[q.i].l]}）嗎？`), flag(edge(s, q.p, q.i)), facts([['收購後過路費', brief(toll(patch(s, q.i, { ...s.tiles[q.i], o: q.p }), q.i))], ['同色組', `${g.filter(i => i === q.i || s.tiles[i]?.o === q.p).length} / ${g.length}`], ['付完剩', brief(P.cash - q.c)]]),
