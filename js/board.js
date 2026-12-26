@@ -57,11 +57,12 @@ export class Board {
       $('.lv', el).innerHTML = own ? (t.l && d.kind === 'city' ? LEVEL_ART[t.l] : `<i>${MARKS[t.o]}</i>`) : '';
       el.classList.toggle('dark', !!t?.dark);
       if (v.gold === i) fx.push('金礦'); if (v.fest.i === i) fx.push(`×${v.fest.m}`); if (v.market === i) fx.push('夜市');
-      if (LINES[v.storm]?.includes(i)) fx.push('颶風'); if (d.kind === 'city' && bloomGroup(v) === d.group) fx.push('櫻');
+      if (d.kind === 'city' && bloomGroup(v) === d.group) fx.push('櫻');
       const pin = this.pins[i]; pin.style.color = own ? INKS[t.o] : ''; pin.setAttribute('class', `pin${own ? ' own l' + t.l : ''}`);
     }
-    $('.fx', el).textContent = fx[0] || ''; el.classList.toggle('hot', fx.length > 0); el.classList.toggle('gold', v.gold === i); el.classList.toggle('storm', !!LINES[v.storm]?.includes(i));
-    this.label(i, fx);
+    const storm = !!LINES[v.storm]?.includes(i); if (d.kind === 'chance' && Math.floor(i / 8) === v.storm) fx.push('颶風'); // 整排畫斜線，字只寫在那排的機會格，才不會蓋到地名
+    $('.fx', el).textContent = fx[0] || ''; el.classList.toggle('hot', fx.length > 0); el.classList.toggle('gold', v.gold === i); el.classList.toggle('storm', storm);
+    this.label(i, storm ? [...fx, '在颶風路徑上'] : fx);
   }
   label(i, fx = this.tiles[i].fx || []) { // 報讀軟體聽到的說明，內容和格子上看到的一樣
     const v = this.v, d = this.map.tiles[i], t = v.tiles[i], n = this.stops.get(i); this.tiles[i].fx = fx;

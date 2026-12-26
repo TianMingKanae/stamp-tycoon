@@ -71,7 +71,7 @@ function dup(r) { // 複製分頁會連身分一起複製，兩邊會互搶座�
   closeSheet(); closeRoom(false); r.closed = true; r.relay?.close(); screen = 'wait';
   app.replaceChildren(h('section', { class: 'waiting' }, h('p', {}, '這個房間已在另一個分頁開著，請回到那一頁繼續玩。'), h('div', { class: 'row' }, btn('回首頁', () => { newId(); home(); }, 'main'))));
 }
-function refresh() { if (room.phase === 'lobby') lobby(); else if (screen === 'game') { tools(); players(board.v); if (!board.busy) panel(); } paintLink(); }
+function refresh() { if (room.phase === 'lobby') lobby(); else if (screen === 'game') { tools(); players(board.v); if (!board.busy) panel(); else if (ui.auto !== subbed() && room.state) { ui.key = ''; idle(room.state, room.state.pending || { p: room.state.turn }); } } paintLink(); }
 
 // ───────── 大廳 ─────────
 function lobby() {
@@ -110,17 +110,18 @@ function paintLink() { const e = $('.net'); if (e && room?.code) { const lost = 
 
 // ───────── 對局 ─────────
 const mySeat = s => (s && !s.win && room.seat >= 0 && !s.players[room.seat]?.out ? s.players[room.seat] : null);
+const subbed = () => !!(room?.auto || room?.seats[room.seat]?.away); // 自己按了託管，或太久沒動被房主判定離開
 const canAuto = () => typeof room.setAuto === 'function' && !!mySeat(room.state);
 const icon = (k, label, f) => h('button', { type: 'button', class: 'icon i-' + k, 'aria-label': label, title: label, onclick: f, html: ICON[k] });
 function game(u) {
   closeSheet(); screen = 'game'; pick = null; note = null; theme(u.s.map); ui = { log: [], at: 0, sent: null };
-  board?.stop(); board = new Board({ onTile: tileClick, onPlayers: players, speed: () => room?.cfg.speed || 1, mine: p => p === room?.seat && !room.auto });
+  board?.stop(); board = new Board({ onTile: tileClick, onPlayers: players, speed: () => room?.cfg.speed || 1, mine: p => p === room?.seat && !subbed() });
   board.onLog = t => { ui.log.unshift(t); ui.log.length = Math.min(ui.log.length, 60); for (const e of document.querySelectorAll('.log ol,.recent')) { e.prepend(h('li', {}, t)); while (e.children.length > 60) e.lastChild.remove(); } };
   board.onFloat = (p, d) => { const c = $(`.player[data-p="${p}"]`); if (!c) return; const f = h('i', { class: 'float ' + (d > 0 ? 'up' : 'down') }, (d > 0 ? '+' : '−') + brief(Math.abs(d))); c.append(f); setTimeout(() => f.remove(), 1200); };
   board.onIdle = x => { panel(); if (x.s.win) result(x.s); };
   app.replaceChildren(h('section', { class: 'game' },
     h('header', { class: 'top' }, h('div', { class: 'round' }), h('span', { class: 'net' }), h('span', { class: 'grow' }), room.code && icon('chat', '喊話', emotes), icon('sound', '音效開關', () => { toggleMute(); tools(); }), icon('help', '規則與技能', help),
-      h('button', { type: 'button', class: 'auto', title: '由電腦替你出手', onclick: () => { room.setAuto(!room.auto); refresh(); } }, '託管'), icon('menu', '選單', menu)),
+      h('button', { type: 'button', class: 'auto', title: '由電腦替你出手', onclick: () => { room.setAuto(!subbed()); refresh(); } }, '託管'), icon('menu', '選單', menu)),
     h('div', { class: 'players' }, u.s.players.map((p, i) => h('button', { type: 'button', class: 'player', 'data-p': i, style: `--ink:${INKS[i]}`, onclick: () => who(i) }))),
     h('div', { class: 'bwrap' }),
     h('div', { class: 'panel', tabindex: -1, role: 'region', 'aria-label': '操作' }), h('p', { class: 'sr', role: 'status' }),
@@ -129,12 +130,12 @@ function game(u) {
 }
 function tools() {
   $('.i-sound')?.classList.toggle('off', muted());
-  const b = $('.auto'); if (b) { b.hidden = !canAuto(); b.setAttribute('aria-pressed', String(!!room.auto)); }
+  const b = $('.auto'); if (b) { b.hidden = !canAuto(); b.setAttribute('aria-pressed', String(subbed())); }
 }
 function menu() {
   const speed = typeof room.setSpeed === 'function' && room.isHost;
   sheet('選單', h('div', { class: 'menu' },
-    canAuto() && seg('託管', [[false, '自己玩'], [true, '電腦代打']], !!room.auto, v => { room.setAuto(v); refresh(); }),
+    canAuto() && seg('託管', [[false, '自己玩'], [true, '電腦代打']], subbed(), v => { room.setAuto(v); refresh(); }),
     seg(room.isHost ? '演出速度' : '演出速度（房主決定）', [[1, '正常'], [1.6, '快'], [2.5, '飛快']], room.cfg.speed, v => { save({ speed: v }); room.setSpeed(v); }, !speed),
     seg('音效', [[true, '開'], [false, '關']], !muted(), v => { if (v === muted()) toggleMute(); tools(); }),
     h('div', { class: 'row' }, btn('紀錄', () => sheet('紀錄', h('ol', { class: 'logs' }, ui.log.map(t => h('li', {}, t))))), btn('規則與技能', help)),
@@ -209,7 +210,8 @@ const HOW = { builder: 'up', idol: 'fest', thief: 'down', hacker: 'dark', banker
 
 // ── 操作面板 ──
 function send(a) {
-  if (ui.sent !== null || a.type !== 'roll' && performance.now() - ui.at < 250) return; // 剛換題就按到，多半是上一題的連點
+  const s = room.state, q = s.pending;
+  if (ui.sent !== null || s.n !== ui.asked || (a.type !== 'roll' || q?.again) && performance.now() - ui.at < 250) return; // 畫面還停在上一題，或剛換題就按到，多半是連點
   pick = null; ui.dest = undefined; ui.sent = room.state.n; ui.key = ''; unpeek(); board.setTargets(null); board.setReach(); put('…'); room.play(a);
   if (room?.isHost && ui.sent !== null) { ui.sent = null; panel(); } // 沒被接受，把選項還給玩家
 }
@@ -225,11 +227,11 @@ const facts = list => h('dl', { class: 'facts' }, list.map(([k, v, bad]) => h('d
 const flag = t => t && h('em', { class: 'hint1' }, t);
 function panel() {
   const el = $('.panel'), s = room.state, q = s?.pending; if (!el || !s || board.busy && board.queue.length) return;
-  const mine = q && q.p === room.seat, manual = mine && !room.auto;
+  const mine = q && q.p === room.seat, manual = mine && !subbed(); ui.auto = subbed();
   if (manual && ui.sent === s.n) return;
   if (manual && ui.asked !== s.n) { ui.asked = s.n; ui.at = performance.now(); ui.key = ''; pick = null; ui.dest = undefined; if (q.type === 'roll' && !q.again) { sfx('turn'); if (dlg?.open) dlg.prepend(btn('輪到你了，回到棋盤', closeSheet, 'main back')); } if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(30); }
   // 房主每 3 秒會廣播一次名單，內容沒變就不重畫，免得按到一半按鈕被換掉
-  const key = JSON.stringify([s.n, !!s.win, manual, room.auto, room.seat, room.isHost, ui.aim, ui.dest, pick && [pick.how, pick.sel]]); if (ui.key === key && el.firstChild) return; ui.key = key;
+  const key = JSON.stringify([s.n, !!s.win, manual, room.auto, ui.auto, room.seat, room.isHost, ui.aim, ui.dest, pick && [pick.how, pick.sel]]); if (ui.key === key && el.firstChild) return; ui.key = key;
   board.setTargets(null); board.setReach();
   if (s.win) return put('本局結束', h('div', { class: 'row' }, btn('看結算', () => result(s), 'main'), room.isHost && btn('再來一局', () => room.again())));
   if (!q) return;
@@ -279,9 +281,10 @@ function panel() {
   }
 }
 function idle(s, q) {
-  const me = mySeat(s), P = s.players[q.p], gone = room.seat >= 0 && !me, wait = [h('span', { style: `color:${INKS[q.p]}` }, MARKS[q.p]), ` 等 ${P.name} 出手…`];
-  put(room.auto && me ? '電腦代打中' : gone ? '你已經破產，正在觀戰' : wait,
-    room.auto && me && btn('換我自己來', () => { room.setAuto(false); refresh(); }, 'main', { 'data-go': true }),
+  ui.auto = subbed();
+  const me = mySeat(s), P = s.players[q.p], gone = room.seat >= 0 && !me, wait = q.p === room.seat ? '快輪到你了' : [h('span', { style: `color:${INKS[q.p]}` }, MARKS[q.p]), ` 等 ${P.name} 出手…`];
+  put(ui.auto && me ? (room.auto ? '電腦代打中' : '你一陣子沒出手，電腦先代打') : gone ? '你已經破產，正在觀戰' : wait,
+    ui.auto && me && btn('換我自己來', () => { room.setAuto(false); refresh(); }, 'main', { 'data-go': true }),
     gone && room.isHost && !room.code && btn('不看了，再來一局', () => room.again()),
     h('ol', { class: 'recent', 'aria-hidden': 'true' }, ui.log.slice(0, 8).map(t => h('li', {}, t))));
 }
@@ -304,7 +307,7 @@ function targeting(s) {
 }
 function tileClick(i, keyboard) {
   const s = room.state, q = s?.pending;
-  if (q && q.p === room.seat && !room.auto && !board.busy && ui.sent === null) { // 棋盤格子小，容易點錯，先選起來再按確定
+  if (q && q.p === room.seat && !subbed() && !board.busy && ui.sent === null) { // 棋盤格子小，容易點錯，先選起來再按確定
     if (pick) { const x = pick.how === 'total' ? pick.list.find(n => spot(s, n) === i) : pick.how !== 'opp' && pick.list.includes(i) ? i : undefined; if (x !== undefined) { pick.sel = x; return panel(); } }
     if (q.type === 'fly' && i !== s.players[q.p].pos && s.players[q.p].cash >= FARE) { ui.dest = i; return panel(); }
   }
@@ -342,11 +345,12 @@ function bubble(i, t) { const c = $(`.player[data-p="${i}"]`); if (!c) return; c
 // ── 鍵盤 ──
 document.addEventListener('click', e => { if (e.detail && !dlg) document.activeElement?.closest?.('button')?.blur(); }, true); // 滑鼠點過的按鈕不留焦點，接著按 Enter 才會是擲骰
 document.addEventListener('keydown', e => {
-  const go = e.key === 'Enter' || e.key === ' ', b = document.activeElement?.closest?.('button,a,input,summary');
+  const go = e.key === 'Enter' || e.key === ' '; let b = document.activeElement?.closest?.('button,a,input,summary');
   if (go && e.repeat && b?.tagName === 'BUTTON') return e.preventDefault(); // 按住不放不會連續送出
   if (screen !== 'game' || dlg || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
   if (e.key === 'Escape') { if (note) unpeek(); else $('.panel [data-esc]')?.click(); }
-  else if (go && !b) { e.preventDefault(); $('.panel [data-go]:not(:disabled)')?.click(); }
+  else if (go && (!b || (b.closest('.aim') && !b.matches(':focus-visible')))) { // 用滑鼠選完力道，按 Enter 就是要擲，不是再選一次
+    e.preventDefault(); $('.panel [data-go]:not(:disabled)')?.click(); }
   else if (/^[1-9]$/.test(e.key)) $(`.panel [data-n="${e.key}"]:not(:disabled)`)?.click();
 });
 
@@ -368,7 +372,7 @@ function history1(s) { // 資產走勢：滑過或按住可看每一回合的數
   const mark = i => h('i', { style: `color:${INKS[i]}` }, MARKS[i]);
   const at = e => { const b = box.getBoundingClientRect(), k = Math.max(0, Math.min(n, Math.round(((e.clientX - b.left) * W / b.width - c.L) / (c.R - c.L) * n))); hair.removeAttribute('hidden'); hair.setAttribute('transform', `translate(${c.x(k)} 0)`); read.replaceChildren(h('b', {}, when(k)), ...names.map((_, i) => h('span', {}, mark(i), s.hist[k][i] ? brief(s.hist[k][i]) : '破產'))); };
   box.addEventListener('pointermove', at); box.addEventListener('pointerdown', at);
-  return h('div', { class: 'recap' }, h('h3', {}, '資產走勢', h('small', {}, '單位：萬')), box, read, h('details', {}, h('summary', {}, '看數字'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, '時間'), names.map((t, i) => h('th', {}, mark(i), t)))), h('tbody', {}, s.hist.map((row, k) => h('tr', {}, h('th', {}, when(k)), row.map(v => h('td', {}, v ? brief(v) : '破產')))))))));
+  return h('div', { class: 'recap' }, h('h3', {}, '資產走勢', h('small', {}, '沒寫「億」的單位是萬')), box, read, h('details', {}, h('summary', {}, '看數字'), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, '時間'), names.map((t, i) => h('th', {}, mark(i), t)))), h('tbody', {}, s.hist.map((row, k) => h('tr', {}, h('th', {}, when(k)), row.map(v => h('td', {}, v ? brief(v) : '破產')))))))));
 }
 // ───────── 對話框 ─────────
 let dlg = null;
