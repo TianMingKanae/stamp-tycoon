@@ -9,6 +9,7 @@ const INVEST = [1, 1.6, 2.5, 3.7, 5.2];     // 累計投入 / 地價
 export const TOLL_RATE = [0.4, 0.55, 0.7, 0.85, 1]; // 過路費 / 累計投入，順序同 LEVEL_NAMES
 const RESORT_TOLL = 0.3;                          // 景點過路費 / 售價，每多一處加倍
 export const STEAL_MAX = 500;
+export const GOLD = 1500, OIL = 2, STOCKS = [0.5, 1, 1.5, 2, 2.5]; // 金礦獎金、油井噴發是地價的幾倍、華爾街的薪水倍數
 const SELL_RATE = 0.6;
 export const AIMS = { low: [2, 5], mid: [6, 8], high: [9, 12] };
 export const CARD_IDS = ['gift', 'fine', 'birthday', 'repair', 'quake', 'energy', 'upgrade', 'pass', 'half', 'start', 'jail', 'fest', 'station', 'fwd', 'back'];
@@ -33,7 +34,8 @@ export const alive = s => s.players.flatMap((p, i) => (p.out ? [] : [i]));
 
 // ───────── 查詢 ─────────
 export const lastCall = s => s.round > s.rounds - 5; // 末班車：最後 5 回合過路費 ×1.5
-export const surge = s => (s.map === 'kr' ? 1 + 0.15 * Math.floor((s.round - 1) / 4) : 1);
+export const ruleOf = s => MAPS[s.map].rule.id; // 地圖特殊規則一律看 rule.id，加地圖不用改引擎
+export const surge = s => (ruleOf(s) === 'surge' ? 1 + 0.15 * Math.floor((s.round - 1) / 4) : 1);
 export const landPrice = (s, i) => r10(tileOf(s, i).price * surge(s));
 export const invested = (s, i, l = s.tiles[i].l) => (tileOf(s, i).kind === 'resort' ? landPrice(s, i) : r10(landPrice(s, i) * INVEST[l]));
 export const buildCost = (s, p, i, from, to) =>
@@ -41,7 +43,7 @@ export const buildCost = (s, p, i, from, to) =>
 export const sellValue = (s, i) => r10(invested(s, i) * SELL_RATE);
 export const takeoverCost = (s, i, mul = 2) => r10(invested(s, i) * mul);
 export const ownsGroup = (s, p, g) => GROUPS[g].every(i => s.tiles[i]?.o === p);
-export const bloomGroup = s => (s.map === 'jp' ? (s.round - 1) % 8 : -1);
+export const bloomGroup = s => (ruleOf(s) === 'bloom' ? (s.round - 1) % 8 : -1);
 export function toll(s, i, level) {
   const t = s.tiles[i], def = tileOf(s, i);
   if (!t || t.dark > 0) return 0;
@@ -93,7 +95,7 @@ export function createGame({ map = 'tw', players, seed = (Math.random() * 2 ** 3
     players: players.map(p => ({ name: p.name, char: p.char, cash: START_CASH, pos: 0, laps: 0, energy: 2, jail: 0, fly: false,
       cards: { pass: 0, half: 0 }, free: false, total: 0, dbl: 0, out: false, threat: '',
       st: { got: 0, paid: 0, top: 0, topI: -1, buys: 0, skills: 0 } })),
-    tiles: Array(N).fill(null), fest: { i: -1, m: 1 }, market: -1, pending: null, queue: [], win: null, last: null, hist: [],
+    tiles: Array(N).fill(null), fest: { i: -1, m: 1 }, market: -1, gold: -1, stock: 1, storm: -1, pending: null, queue: [], win: null, last: null, hist: [],
   };
   record(s);
   const ev = [];
@@ -170,19 +172,43 @@ function newRound(s, ev) {
     return finish(s, ev, best, 'worth');
   }
   if (s.round === s.rounds - 4) ev.push({ t: 'lastcall' });
-  if (s.map === 'tw' && s.round % 3 === 1) {
-    const c = PROPS.filter(i => s.tiles[i] && tileOf(s, i).kind === 'city' && i !== s.market);
-    if (c.length) { s.market = c[Math.floor(rand(s) * c.length)]; ev.push({ t: 'rule', i: s.market }); }
-  }
-  if (s.map === 'jp') ev.push({ t: 'rule', g: bloomGroup(s) });
-  if (s.map === 'kr' && (s.round - 1) % 4 === 0) ev.push({ t: 'rule', x: surge(s) });
+  RULE[ruleOf(s)]?.(s, ev);
   record(s);
 }
+const any = (s, list) => list[Math.floor(rand(s) * list.length)];
+const every = (s, k) => (s.round - 1) % k === 0;
+const RULE = { // 每個新回合開始時執行
+  market(s, ev) {
+    if (!every(s, 3)) return;
+    const c = PROPS.filter(i => s.tiles[i] && tileOf(s, i).kind === 'city' && i !== s.market);
+    if (c.length) { s.market = any(s, c); ev.push({ t: 'rule', k: 'market', i: s.market }); }
+  },
+  bloom(s, ev) { ev.push({ t: 'rule', k: 'bloom', g: bloomGroup(s) }); },
+  surge(s, ev) { if (every(s, 4)) ev.push({ t: 'rule', k: 'surge', x: surge(s) }); },
+  gold(s, ev) { if (every(s, 3)) { s.gold = any(s, PROPS.filter(i => i !== s.gold)); ev.push({ t: 'rule', k: 'gold', i: s.gold }); } },
+  oil(s, ev) {
+    const c = every(s, 3) ? PROPS.filter(i => s.tiles[i] && tileOf(s, i).kind === 'city') : []; if (!c.length) return;
+    const i = any(s, c), p = s.tiles[i].o; ev.push({ t: 'rule', k: 'oil', i, p }); cash(s, ev, p, landPrice(s, i) * OIL, 'oil');
+  },
+  stock(s, ev) { if (every(s, 4)) { s.stock = any(s, STOCKS.filter(x => x !== s.stock)); ev.push({ t: 'rule', k: 'stock', x: s.stock }); } },
+  storm(s, ev) { // 先讓上一回合預告的登陸，再看要不要預告下一個
+    if (s.storm >= 0) {
+      const line = s.storm; s.storm = -1; ev.push({ t: 'rule', k: 'storm', line, on: 1 });
+      for (const i of LINES[line]) { const x = s.tiles[i]; if (x && x.l > 0 && x.l < 4) setTile(s, ev, i, x.o, x.l - 1, 'storm'); }
+    }
+    if (every(s, 4) && s.round < s.rounds) { s.storm = Math.floor(rand(s) * LINES.length); ev.push({ t: 'rule', k: 'storm', line: s.storm, on: 0 }); }
+  },
+  wave(s, ev) { // 只換位置：不算停留，小飛也摸不到錢
+    if (!every(s, 3)) return;
+    const n = 1 + Math.floor(rand(s) * 3); ev.push({ t: 'rule', k: 'wave', n });
+    for (const p of alive(s)) if (!s.players[p].jail) walk(s, ev, p, n, true);
+  },
+};
 function enterJail(s, ev, p, turns = JAIL_TURNS) {
   s.players[p].pos = CORNER.JAIL; s.players[p].jail = turns;
   ev.push({ t: 'move', p, path: [CORNER.JAIL], jump: 1 }, { t: 'jail', p, turns });
 }
-function walk(s, ev, p, steps) {
+function walk(s, ev, p, steps, pushed = false) {
   const me = s.players[p], path = [], dir = Math.sign(steps), bumps = [];
   for (let k = 0; k < Math.abs(steps); k++) {
     me.pos = (me.pos + dir + N) % N; path.push(me.pos);
@@ -190,7 +216,7 @@ function walk(s, ev, p, steps) {
   }
   ev.push({ t: 'move', p, path });
   if (dir > 0 && path.includes(0)) salary(s, ev, p);
-  if (me.char === 'thief' && dir > 0) for (const q of bumps) {
+  if (me.char === 'thief' && dir > 0 && !pushed) for (const q of bumps) {
     const x = Math.min(STEAL_MAX, Math.floor(s.players[q].cash * 0.06));
     if (x > 0) { passive(ev, p); cash(s, ev, q, -x, 'steal'); cash(s, ev, p, x, 'steal'); }
   }
@@ -198,7 +224,7 @@ function walk(s, ev, p, steps) {
 function salary(s, ev, p) {
   const me = s.players[p]; me.laps++;
   const b = me.char === 'banker'; if (b) passive(ev, p);
-  cash(s, ev, p, Math.round(SALARY * (b ? 1.2 : 1)), 'salary');
+  cash(s, ev, p, Math.round(SALARY * s.stock * (b ? 1.2 : 1)), 'salary');
 }
 function jumpTo(s, ev, p, i, pay = true) {
   const me = s.players[p], lap = i <= me.pos;
@@ -218,6 +244,7 @@ function festAt(s, ev, i) {
 const STEP = {
   land(s, ev, { p }) {
     const me = s.players[p], i = me.pos, def = tileOf(s, i), t = s.tiles[i];
+    if (s.gold === i) { s.gold = -1; cash(s, ev, p, GOLD, 'gold'); }
     if (def.kind === 'city' || def.kind === 'resort') {
       if (!t) {
         const max = def.kind === 'resort' ? 0 : maxBuild(me);

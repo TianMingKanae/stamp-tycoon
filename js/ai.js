@@ -1,7 +1,7 @@
 // 電腦玩家。替每一格估分，再依分數決定瞄準、買地、收購、用技能。
 import { MAPS, N, CORNER, PROPS, GROUPS, RESORTS, LINES } from './maps.js';
 import { CHAR } from './characters.js';
-import { toll, buildCost, takeoverCost, canSkill, skillTargets, propsOf, alive, worth, invested, AIMS, BAIL, FARE, SALARY } from './engine.js';
+import { toll, buildCost, takeoverCost, canSkill, skillTargets, propsOf, alive, worth, invested, AIMS, BAIL, FARE, SALARY, GOLD } from './engine.js';
 
 export const AI_LEVELS = { easy: '輕鬆', normal: '普通', hard: '強敵' };
 const def = (s, i) => MAPS[s.map].tiles[i];
@@ -34,7 +34,9 @@ function reserve(s, p) { // 下一趟可能要付的錢
   }
   return Math.min(avg * 1.2 + worst * 0.15, s.players[p].cash * 0.7);
 }
-export function tileScore(s, p, i) {
+export function tileScore(s, p, i) { return landScore(s, p, i) + (s.gold === i ? GOLD : 0); }
+const inStorm = (s, i) => s.storm >= 0 && LINES[s.storm].includes(i); // 下一回合颶風要經過
+function landScore(s, p, i) {
   const me = s.players[p], d = def(s, i), t = s.tiles[i];
   if (d.kind === 'city' || d.kind === 'resort') {
     if (!t) return me.cash >= buildCost(s, p, i, -1, 0) ? 60 * U + d.price * 0.5 + setValue(s, p, i) : 0;
@@ -46,7 +48,7 @@ export function tileScore(s, p, i) {
   if (i === CORNER.JAIL) { const danger = PROPS.filter(k => s.tiles[k] && s.tiles[k].o !== p).length; return danger > 13 ? 60 * U : -110 * U; }
   if (i === CORNER.FEST) return propsOf(s, p).length ? 30 * U + Math.max(...propsOf(s, p).map(k => toll(s, k))) * 0.4 : 0;
   if (i === CORNER.STATION) return 110 * U;
-  if (i === 0) return SALARY * 0.3;
+  if (i === 0) return SALARY * s.stock * 0.3;
   return d.kind === 'tax' ? -me.cash * 0.1 : 25 * U;
 }
 const best = (arr, f) => arr.reduce((b, x) => { const v = f(x); return v > b.v ? { x, v } : b; }, { x: undefined, v: -Infinity });
@@ -83,12 +85,12 @@ export function chooseAction(s, lv = 'normal', rnd = Math.random) {
       if (me.cash < FARE) return { type: 'pass' };
       const c = [...Array(N).keys()].filter(i => i !== me.pos);
       if (easy) { const f = c.filter(i => tileScore(s, p, i) > 0); if (f.length) return { type: 'fly', i: f[Math.floor(rnd() * f.length)] }; }
-      const b = best(c, i => tileScore(s, p, i) + (i <= me.pos ? SALARY * 0.6 : 0));
+      const b = best(c, i => tileScore(s, p, i) + (i <= me.pos ? SALARY * s.stock * 0.6 : 0));
       return b.v > 0 ? { type: 'fly', i: b.x } : { type: 'pass' };
     }
     case 'buy': {
       const keep = easy ? me.cash * 0.45 : hard ? reserve(s, p) : Math.max(120 * U, me.cash * 0.2);
-      const can = q.opts.filter(o => o.c <= me.cash), ok = can.filter(o => me.cash - o.c >= keep);
+      const can = q.opts.filter(o => o.c <= me.cash && (easy || !inStorm(s, q.i) || o.l === 0 || o.l === 4)), ok = can.filter(o => me.cash - o.c >= keep);
       if (easy && rnd() < 0.2) return { type: 'pass' };
       if (ok.length) return { type: 'buy', l: ok.at(-1).l };
       return q.from < 0 && setValue(s, p, q.i) > (hard ? 60 : 1000) * U && can.length ? { type: 'buy', l: can[0].l } : { type: 'pass' };
