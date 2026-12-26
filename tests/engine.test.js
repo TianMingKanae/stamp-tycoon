@@ -217,6 +217,11 @@ test('車掌指定點數一定開出該點數', () => {
   }
 });
 
+test('後手起手帶半價券，起始資金一樣', () => {
+  const s = createGame({ seed: 1, players: ['granny', 'banker', 'idol', 'thief'].map(c => ({ name: c, char: c })) });
+  assert.deepEqual(s.players.map(p => p.cards.half), [0, 1, 2, 2]); assert.ok(s.players.every(p => p.cash === START_CASH && p.cards.pass === 0));
+});
+
 test('開局一億；沒有加成時，過路費是總造價的 40% 到 100%', () => {
   const s = two(); assert.equal(s.players[0].cash, 10000);
   [0.4, 0.55, 0.7, 0.85, 1].forEach((r, l) => { give(s, 31, 1, l); assert.ok(Math.abs(toll(s, 31) - invested(s, 31) * r) <= 10); });

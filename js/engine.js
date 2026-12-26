@@ -96,8 +96,9 @@ export const canSkill = (s, p) => !s.usedSkill && s.players[p].energy >= CHAR[s.
 export function createGame({ map = 'tw', players, seed = (Math.random() * 2 ** 31) | 0, rounds = 25 }) {
   const s = {
     map, rng: seed | 0, round: 1, rounds, turn: 0, n: 0, usedSkill: false,
-    players: players.map(p => ({ name: p.name, char: p.char, cash: START_CASH, pos: 0, laps: 0, energy: 2, jail: 0, fly: false,
-      cards: { pass: 0, half: 0 }, free: false, total: 0, dbl: 0, out: false, threat: '',
+    players: players.map((p, i) => ({ name: p.name, char: p.char, cash: START_CASH, pos: 0, laps: 0, energy: 2, jail: 0, fly: false,
+      cards: { pass: 0, half: Math.min(i, 2) }, // 先走的人先挑地，後手用半價券補回來：第二位 1 張，第三、四位 2 張
+      free: false, total: 0, dbl: 0, out: false, threat: '',
       st: { got: 0, paid: 0, top: 0, topI: -1, buys: 0, skills: 0 } })),
     tiles: Array(N).fill(null), fest: { i: -1, m: 1 }, market: -1, gold: -1, stock: 1, storm: -1, pending: null, queue: [], win: null, last: null, hist: [],
   };
