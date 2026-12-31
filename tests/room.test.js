@@ -257,16 +257,17 @@ test('kick：回到前景或網路恢復時馬上重試，不等退避；剛開�
   c.ws.open(); c.ws.ack(); c.kick(); assert.equal(c.ws.sent.at(-1)[0], 0xc0); go(c, 4500); assert.equal(all.length, n + 3, '沒回應就換一條');
 }));
 test('中繼站：去重複、濾掉自己的、聽得到回音才算通；網路恢復事件會觸發重連', async () => {
-  const real = globalThis.WebSocket, on = globalThis.addEventListener, off = globalThis.removeEventListener, ev = new EventTarget(), wait = ms => new Promise(r => setTimeout(r, ms));
+  const real = globalThis.WebSocket, on = globalThis.addEventListener, off = globalThis.removeEventListener, ev = new EventTarget(), wait = ms => new Promise(r => setTimeout(r, ms)), open = [];
+  const till = async f => { for (let k = 0; k < 500 && !f(); k++) await wait(10); }, join = async o => { const r = await openRelay('AAAAAA', o); open.push(r); return r; }; // 機器再慢也等到條件成立；失敗時 finally 會關掉連線，不然計時器會讓程式停不下來
   globalThis.WebSocket = FakeSocket; FakeSocket.all = []; FakeSocket.auto = true; globalThis.addEventListener = ev.addEventListener.bind(ev); globalThis.removeEventListener = ev.removeEventListener.bind(ev);
   try {
-    const got = [], st = [], a = await openRelay('AAAAAA', { onMessage: m => got.push(m), onStatus: n => st.push(n), brokers: ['wss://1', 'wss://2'] }); await wait(20); assert.equal(a.up, 2); assert.equal(st.at(-1), 2); assert.equal(a.fresh, false);
-    const m = { t: 'hi', k: 1 }; a.send(m); m.k = 2; await wait(20); assert.equal(a.fresh, true, '自己的回音'); assert.deepEqual(got, []);
-    const got2 = [], b = await openRelay('AAAAAA', { onMessage: x => got2.push(x), brokers: [] }), raw = FakeSocket.all[0].sent.at(-1); b.close();
-    const c = await openRelay('AAAAAA', { onMessage: x => got2.push(x), brokers: ['wss://1', 'wss://2'] }); await wait(20); for (const s of FakeSocket.all.slice(2)) s.say(...raw); await wait(20); assert.deepEqual(got2, [{ t: 'hi', k: 1 }], '兩個中繼站各來一次只算一次，內容是送出當下的');
-    FakeSocket.all[0].fail(); FakeSocket.all[1].fail(); assert.equal(a.up, 0); ev.dispatchEvent(new Event('online')); await wait(20); assert.equal(a.up, 2);
+    const got = [], st = [], a = await join({ onMessage: m => got.push(m), onStatus: n => st.push(n), brokers: ['wss://1', 'wss://2'] }); await till(() => a.up === 2 && st.at(-1) === 2); assert.equal(a.up, 2); assert.equal(st.at(-1), 2); assert.equal(a.fresh, false);
+    const m = { t: 'hi', k: 1 }; a.send(m); m.k = 2; await till(() => a.fresh); assert.equal(a.fresh, true, '自己的回音'); assert.deepEqual(got, []);
+    const got2 = [], b = await join({ onMessage: x => got2.push(x), brokers: [] }), raw = FakeSocket.all[0].sent.at(-1); b.close();
+    const c = await join({ onMessage: x => got2.push(x), brokers: ['wss://1', 'wss://2'] }); await till(() => c.up === 2); for (const s of FakeSocket.all.slice(2)) s.say(...raw); await till(() => got2.length); await wait(50); assert.deepEqual(got2, [{ t: 'hi', k: 1 }], '兩個中繼站各來一次只算一次，內容是送出當下的');
+    FakeSocket.all[0].fail(); FakeSocket.all[1].fail(); assert.equal(a.up, 0); ev.dispatchEvent(new Event('online')); await till(() => a.up === 2); assert.equal(a.up, 2);
     a.close(); c.close(); await wait(200); const n = FakeSocket.all.length; ev.dispatchEvent(new Event('online')); assert.equal(FakeSocket.all.length, n, '關掉後不再理會');
-  } finally { globalThis.WebSocket = real; globalThis.addEventListener = on; globalThis.removeEventListener = off; }
+  } finally { open.forEach(r => r.close()); globalThis.WebSocket = real; globalThis.addEventListener = on; globalThis.removeEventListener = off; }
 });
 test('還在連線時就按離開：連線會關掉，不會留著', async () => {
   let closed = 0, go; const r = new Room({ me: { id: 'a', name: 'a', char: 'granny' }, code: 'AAAAAA', openRelay: () => new Promise(f => { go = () => f({ up: 0, send() {}, close: () => closed++ }); }) });
