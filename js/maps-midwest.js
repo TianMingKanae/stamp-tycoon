@@ -158,7 +158,7 @@ export const MIDWEST = {
   ks: {
     name: '堪薩斯', sub: '黃磚路',
     jail: '龍捲風警報', jailText: '龍捲風接近，列車停駛', fest: '奧茲嘉年華', station: '西南酋長號',
-    rule: rule('bloom', '向日葵花季', '向日葵'),
+    rule: rule('bloom', '向日葵花季', '葵花'),
     theme: { bg: '#5c4c17', bg2: '#473b12', sea: '#e9e9d1', land: '#b2b249', edge: '#85853c', accent: '#ffe45c' },
     cities: [
       ['古德蘭', 39.35, -101.71, '巨型梵谷畫架'], ['沃米戈', 39.2, -96.31, '綠野仙蹤館'],

@@ -36,7 +36,6 @@ export const ICON = {
   sound: I('<path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path class="on" d="M16 8q3 4 0 8M19 5q5 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   help: I('<path d="M8 9a4 4 0 1 1 5.5 3.7Q12 13.5 12 15.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="20" r="1.7" fill="currentColor"/>'),
   menu: I('<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>'),
-  dice: I('<rect x="3" y="3" width="18" height="18" rx="4.5" fill="currentColor"/><g fill="var(--paper)"><circle cx="8" cy="8" r="1.8"/><circle cx="16" cy="8" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="8" cy="16" r="1.8"/><circle cx="16" cy="16" r="1.8"/></g>'),
   chat: I('<path d="M3 4h18v13H11l-5 4v-4H3z" fill="currentColor"/>'),
 };
 const house = (x, w, h) => `<path d="M${x} ${14}v${-h}l${w / 2} -4l${w / 2} 4v${h}z"/>`;

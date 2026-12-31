@@ -1,6 +1,6 @@
 // 平衡度模擬：讓電腦對打，看角色、順位、難度的相對勝率（1.00 = 平均）。
 // node tests/sim.mjs [局數] [mix|normal|easy] [map=ny,hi] [rounds=25] [np=2]
-// map 可以填地圖或特殊規則的 id；不填就是全部地圖輪流。預設全部強敵。
+// map 可以填地圖或特殊規則的 id；不填就是全部地圖輪流，超過 8 張時依特殊規則合併統計。預設全部強敵。
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { createGame, apply } from '../js/engine.js';
 import { chooseAction } from '../js/ai.js';
@@ -16,15 +16,15 @@ const mapOf = id => { // 找不到地圖就當成規則 id，借台灣的盤面�
 function batch({ G, lv, maps, rounds, only, from }) {
   const r = { n: 0, rounds: 0, acts: 0, t: {} };
   const add = (tab, row, col, w, e) => { const c = (((r.t[tab] ||= {})[row] ||= {})[col] ||= [0, 0]); c[0] += w; c[1] += e; };
-  maps = maps.map(mapOf);
+  maps = maps.map(mapOf); const tag = m => (maps.length > 8 ? MAPS[m].rule.id : m);
   for (let g = from; g < from + G; g++) {
     const np = only || 2 + g % 3, map = maps[Math.floor(g / 3) % maps.length], order = shuffle(CHARS.map(c => c.id));
     const levels = Array.from({ length: np }, () => (lv === 'mix' ? LV[Math.floor(Math.random() * 3)] : lv));
     const s = createGame({ map, rounds, players: order.slice(0, np).map(c => ({ name: c, char: c })) });
     let k = 0; while (!s.win) { if (++k > 5000) throw Error('endless'); apply(s, chooseAction(s, levels[s.pending.p])); }
     r.n++; r.acts += k; r.rounds += Math.min(s.round, s.rounds);
-    for (const col of ['全部', np + '人', map]) add('結局', s.win.kind, col, 1, 0), add('結局', '局數', col, 1, 0);
-    s.players.forEach((p, i) => { const w = +(i === s.win.p); for (const col of ['全部', np + '人', map]) { add('角色', p.char, col, w, 1 / np); add('順位', '第' + (i + 1), col, w, 1 / np); add('難度', levels[i], col, w, 1 / np); } });
+    for (const col of ['全部', np + '人', tag(map)]) add('結局', s.win.kind, col, 1, 0), add('結局', '局數', col, 1, 0);
+    s.players.forEach((p, i) => { const w = +(i === s.win.p); for (const col of ['全部', np + '人', tag(map)]) { add('角色', p.char, col, w, 1 / np); add('順位', '第' + (i + 1), col, w, 1 / np); add('難度', levels[i], col, w, 1 / np); } });
   }
   return r;
 }
