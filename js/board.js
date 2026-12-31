@@ -56,13 +56,13 @@ export class Board {
       $('.pr', el).textContent = own ? (t.dark ? '停電' : brief(toll(v, i))) : brief(landPrice(v, i));
       $('.lv', el).innerHTML = own ? (t.l && d.kind === 'city' ? LEVEL_ART[t.l] : `<i>${MARKS[t.o]}</i>`) : '';
       el.classList.toggle('dark', !!t?.dark);
-      if (v.gold === i) fx.push('金礦'); if (v.fest.i === i) fx.push(`×${v.fest.m}`); if (v.market === i) fx.push('夜市');
-      if (d.kind === 'city' && bloomGroup(v) === d.group) fx.push('櫻');
+      if (v.gold === i) fx.push(this.map.rule.t); if (v.fest.i === i) fx.push(`×${v.fest.m}`); if (v.market === i) fx.push(this.map.rule.t);
+      if (d.kind === 'city' && bloomGroup(v) === d.group) fx.push(this.map.rule.t);
       const pin = this.pins[i]; pin.style.color = own ? INKS[t.o] : ''; pin.setAttribute('class', `pin${own ? ' own l' + t.l : ''}`);
     }
-    const storm = !!LINES[v.storm]?.includes(i); if (d.kind === 'chance' && Math.floor(i / 8) === v.storm) fx.push('颶風'); // 整排畫斜線，字只寫在那排的機會格，才不會蓋到地名
+    const storm = !!LINES[v.storm]?.includes(i); if (d.kind === 'chance' && Math.floor(i / 8) === v.storm) fx.push(this.map.rule.t); // 整排畫斜線，字只寫在那排的機會格，才不會蓋到地名
     $('.fx', el).textContent = fx[0] || ''; el.classList.toggle('hot', fx.length > 0); el.classList.toggle('gold', v.gold === i); el.classList.toggle('storm', storm);
-    this.label(i, storm ? [...fx, '在颶風路徑上'] : fx);
+    this.label(i, storm ? [...fx, `在${this.map.rule.t}路徑上`] : fx);
   }
   label(i, fx = this.tiles[i].fx || []) { // 報讀軟體聽到的說明，內容和格子上看到的一樣
     const v = this.v, d = this.map.tiles[i], t = v.tiles[i], n = this.stops.get(i); this.tiles[i].fx = fx;
@@ -126,14 +126,14 @@ export class Board {
       case 'cash': {
         P.cash += e.d; this.onPlayers(v); this.float(e.p, e.d); sfx(e.d > 0 ? 'gain' : 'lose');
         if (e.why === 'gold') { const i = v.gold; v.gold = -1; if (i >= 0) this.paintTile(i); }
-        const w = { salary: '領薪水', toll: '付過路費', tax: '繳稅', steal: '被摸走', bail: '付脫困費', fare: '付交通費', fans: '粉絲買單', sell: '賣地', buy: '', takeover: '收購', card: '', gold: '挖到金礦，領', oil: '賣石油，領', liquid: '接收破產的人剩下的錢' }[e.why];
+        const w = { salary: '領薪水', toll: '付過路費', tax: '繳稅', steal: '被摸走', bail: '付脫困費', fare: '付交通費', fans: '粉絲買單', sell: '賣地', buy: '', takeover: '收購', card: '', gold: `拿到${this.map.rule.t}獎金`, oil: `賣${this.map.rule.t}，領`, liquid: '接收破產的人剩下的錢' }[e.why];
         if (w && (e.d < 0 ? e.why !== 'liquid' : ['salary', 'fans', 'sell', 'gold', 'oil', 'liquid'].includes(e.why))) this.say(`${nm} ${w} ${wan(Math.abs(e.d))}`); break;
       }
       case 'tile': {
         const was = v.tiles[e.i]; v.tiles[e.i] = e.o < 0 ? null : { o: e.o, l: e.l, dark: was?.o === e.o ? was.dark : 0 };
         this.map.tiles.forEach((d, i) => d.price !== undefined && this.paintTile(i)); this.onPlayers(v); this.focusTile(e.i);
         const el = this.tiles[e.i]; el.classList.remove('hit'); void el.offsetWidth; if (e.o >= 0) el.classList.add('hit'); sfx(e.o < 0 || (was && e.l < was.l) ? 'bad' : 'stamp');
-        const d = this.map.tiles[e.i], who = e.o >= 0 ? v.players[e.o].name : '', by = e.why === 'storm' ? '被颶風吹成' : '被拆成';
+        const d = this.map.tiles[e.i], who = e.o >= 0 ? v.players[e.o].name : '', by = e.why === 'storm' ? `碰上${this.map.rule.t}，變成` : '被拆成';
         if (e.why !== 'liquid') this.say(e.o < 0 ? `${tn} 重新開放購買` : was && was.o === e.o && e.l < was.l ? `${who} 的${tn}${by}${LEVEL_NAMES[e.l]}` : e.l === 4 ? `${who} 蓋起地標「${d.mark}」` : was?.o === e.o ? `${who} 把${tn}升級成${LEVEL_NAMES[e.l]}` : was ? `${who} 收購了${tn}` : `${who} 買下${tn}`); break;
       }
       case 'card': { const [a, b] = cardText(v.map, e.id); sfx('card'); const s = this.show('ticket', h('small', {}, `${nm} 抽到機會`), h('b', {}, a), h('span', {}, b)); this.say(`${nm} 抽到「${a}」`); await this.wait(ms); s.remove(); return; }
@@ -167,16 +167,16 @@ export class Board {
   }
   // 各地圖的特殊規則。沒有 k 的是舊版事件，由欄位判斷
   rule(e, ms) {
-    const v = this.v, tn = this.map.tiles[e.i]?.name, k = e.k ?? (e.i !== undefined ? 'market' : e.g !== undefined ? 'bloom' : 'surge');
+    const v = this.v, R = this.map.rule, tn = this.map.tiles[e.i]?.name, k = e.k ?? (e.i !== undefined ? 'market' : e.g !== undefined ? 'bloom' : 'surge');
     switch (k) {
-      case 'market': v.market = e.i; this.paint(); this.banner('夜市開張', `${tn} 過路費 ×2`); break;
-      case 'bloom': this.paint(); this.say('櫻花前線往前移動了'); return this.wait(ms / 2);
-      case 'surge': this.paint(); this.banner('房市狂飆', `地價與過路費來到 ${e.x.toFixed(2)} 倍`); break;
-      case 'gold': v.gold = e.i; this.paint(); this.focusTile(e.i); sfx('card'); this.banner('傳出金礦', `第一個停在${tn}的人領獎金`); break;
-      case 'oil': this.focusTile(e.i); sfx('stamp'); this.banner(`${tn}噴出石油`, `${v.players[e.p]?.name ?? '地主'} 的地，領兩倍地價`, INKS[e.p]); break;
-      case 'stock': v.stock = e.x; this.paint(); sfx(e.x < 1 ? 'bad' : 'card'); this.banner(e.x < 1 ? '股市大跌' : '股市變動', `經過起點領 ${wan(SALARY * e.x)}（${e.x} 倍）`); break;
-      case 'storm': v.storm = e.on ? -1 : e.line; this.paint(); sfx('bad'); this.banner(e.on ? '颶風登陸' : '颶風警報', e.on ? `${SIDES[e.line]}的房屋各少一層` : `下一回合掃過${SIDES[e.line]}，房屋各少一層`); break;
-      case 'wave': sfx('bad'); this.banner('大浪來了', `所有人往前沖 ${e.n} 格`); break;
+      case 'market': v.market = e.i; this.paint(); this.banner(R.name, `${tn} 過路費 ×2`); break;
+      case 'bloom': this.paint(); this.say(`${R.t}往前移動了`); return this.wait(ms / 2);
+      case 'surge': this.paint(); this.banner(R.name, `地價與過路費來到 ${e.x.toFixed(2)} 倍`); break;
+      case 'gold': v.gold = e.i; this.paint(); this.focusTile(e.i); sfx('card'); this.banner(R.v + R.t, `第一個停在${tn}的人領獎金`); break;
+      case 'oil': this.focusTile(e.i); sfx('stamp'); this.banner(`${tn}${R.v}`, `${v.players[e.p]?.name ?? '地主'} 的地，領兩倍地價`, INKS[e.p]); break;
+      case 'stock': v.stock = e.x; this.paint(); sfx(e.x < 1 ? 'bad' : 'card'); this.banner(e.x < 1 ? R.v || `${R.t}變差` : `${R.t}變動`, `經過起點領 ${wan(SALARY * e.x)}（${e.x} 倍）`); break;
+      case 'storm': v.storm = e.on ? -1 : e.line; this.paint(); sfx('bad'); this.banner(e.on ? `${R.t}來了` : `${R.t}警報`, e.on ? `${SIDES[e.line]}的房屋各少一層` : `下一回合掃過${SIDES[e.line]}，房屋各少一層`); break;
+      case 'wave': sfx('bad'); this.banner(R.name, `所有人往前${R.v} ${e.n} 格`); break;
       default: this.paint();
     }
     return this.wait(ms);

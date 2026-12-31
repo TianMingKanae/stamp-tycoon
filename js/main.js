@@ -18,7 +18,7 @@ if (!CHAR[prefs.char]) prefs.char = 'granny'; if (!MAPS[prefs.map]) prefs.map = 
 const save = p => { Object.assign(prefs, p); store.set('prefs', prefs); };
 const pic = (id, ink, cls = 'pic') => h('span', { class: cls, html: avatar(id, ink) });
 const btn = (label, onclick, cls = '', extra = {}) => h('button', { type: 'button', class: 'btn ' + cls, onclick, ...extra }, label);
-const seg = (label, opts, val, on, off) => h('fieldset', { class: 'seg', disabled: off }, h('legend', {}, label), h('div', {}, opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); on(v); } }, t))));
+const seg = (label, opts, val, on, off) => h('fieldset', { class: 'seg', disabled: off }, h('legend', {}, label), h('div', {}, opts.map(([v, t]) => h('button', { type: 'button', 'data-k': label + v, 'aria-pressed': String(v === val), onclick: e => { for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); on(v); } }, t))));
 function theme(id) {
   const t = MAPS[id].theme, r = document.documentElement.style; for (const k in t) r.setProperty('--' + k, t[k]);
   $('meta[name=theme-color]').content = t.bg;
@@ -34,7 +34,7 @@ function home() {
     h('div', { class: 'stamps' }, stamps().map((id, k) => h('span', { class: 's' + k, style: `color:${MAPS[id].theme.bg}`, html: mapStamp(MAPS[id], MAPS[id].sub) }))),
     h('div', { class: 'intro' },
       h('h1', {}, '蓋章大亨'),
-      h('p', { class: 'lead' }, `環遊${REGIONS.map(x => (x.id === 'us' ? '美國各州' : x.maps.map(id => MAPS[id].name).join('、'))).join('和')}，買城市、蓋地標，用角色技能搶下對手的地盤。`),
+      h('p', { class: 'lead' }, `環遊${REGIONS[0].maps.map(id => MAPS[id].name).join('、')}和美國 ${MAP_IDS.length - REGIONS[0].maps.length} 州，買城市、蓋地標，用角色技能搶下對手的地盤。`),
       h('label', { for: 'name' }, '名字'), name,
       btn('單人對電腦', go(solo), 'main'), btn('開房間找朋友', go(create), 'alt'),
       h('form', { class: 'join', onsubmit: e => { e.preventDefault(); const c = code.value.trim().toUpperCase(); if (!/^[2-9A-HJ-NP-Z]{6}$/.test(c)) return toast('房號是六碼英文或數字'); save({ name: name.value.trim() }); join(c); } }, code, btn('加入', null, '', { type: 'submit' })),
@@ -74,20 +74,23 @@ function dup(r) { // 複製分頁會連身分一起複製，兩邊會互搶座�
 function refresh() { if (room.phase === 'lobby') lobby(); else if (screen === 'game') { tools(); players(board.v); if (!board.busy) panel(); else if (ui.auto !== subbed() && room.state) { ui.key = ''; idle(room.state, room.state.pending || { p: room.state.turn }); } } paintLink(); }
 
 // ───────── 大廳 ─────────
+let tab = null; // 正在翻看哪一區的地圖；換了地圖就跳到那張所在的區
 function lobby() {
   const top = screen === 'lobby' ? scrollY : 0, focus = document.activeElement?.dataset?.k; if (screen !== 'lobby') closeSheet(); screen = 'lobby'; board = null;
   const r = room, host = r.isHost, my = r.seats[r.seat], c = r.cfg; theme(c.map);
   if (host) save({ map: c.map, rounds: c.rounds, level: c.level, speed: c.speed });
   const set = p => { r.setCfg(p); }, mine = CHAR[my?.char] || CHARS[0];
   const taken = id => r.seats.some((x, i) => x?.id && i !== r.seat && x.char === id);
+  const area = REGIONS.find(g => (tab?.map === c.map ? g.id === tab.id : g.maps.includes(c.map)));
   app.replaceChildren(h('section', { class: 'lobby' },
     h('header', {}, btn('離開', home, 'small'), r.code ? h('div', { class: 'code' }, h('span', {}, '房號'), h('b', {}, r.code), btn('複製邀請連結', copy, 'small')) : h('b', {}, '單人對電腦'), h('span', { class: 'net' })),
     h('div', { class: 'cols' },
       h('div', { class: 'left' },
         h('h2', {}, '地圖'),
-        REGIONS.map((g, k) => h('div', { class: 'region', role: 'group', 'aria-label': g.name }, h('h3', {}, g.name), h('div', { class: 'maps' },
-          g.maps.map(id => { const m = MAPS[id]; return h('button', { type: 'button', 'data-k': 'm' + id, disabled: !host, 'aria-pressed': String(id === c.map), onclick: () => set({ map: id }), style: `--sea:${m.theme.sea};--land:${m.theme.land}` }, h('span', { class: 'mini', html: mapShape(id) }), h('b', {}, m.name)); }),
-          !k && host && h('button', { type: 'button', class: 'dice1', 'data-k': 'mrnd', onclick: () => { const o = MAP_IDS.filter(id => id !== c.map); set({ map: o[Math.floor(Math.random() * o.length)] }); } }, h('span', { class: 'mini', html: ICON.dice }), h('b', {}, '隨機'))))),
+        seg('地區', REGIONS.map(g => [g.id, g.name]), area.id, v => { tab = { map: c.map, id: v }; lobby(); }),
+        h('div', { class: 'maps', role: 'group', 'aria-label': area.name },
+          area.maps.map(id => { const m = MAPS[id]; return h('button', { type: 'button', 'data-k': 'm' + id, disabled: !host, 'aria-pressed': String(id === c.map), onclick: () => set({ map: id }), style: `--sea:${m.theme.sea};--land:${m.theme.land}` }, h('span', { class: 'mini', html: mapShape(id) }), h('b', {}, m.name)); }),
+          host && h('button', { type: 'button', class: 'dice1', 'data-k': 'mrnd', title: '從所有地圖裡抽一張', onclick: () => { const o = MAP_IDS.filter(id => id !== c.map); set({ map: o[Math.floor(Math.random() * o.length)] }); } }, h('span', { class: 'mini', html: ICON.dice }), h('b', {}, '隨機'))),
         h('p', { class: 'hint rule' }, h('b', {}, `${MAPS[c.map].name}・${MAPS[c.map].rule.name}：`), MAPS[c.map].rule.desc),
         h('h2', {}, '座位'),
         h('ul', { class: 'seats' }, r.seats.map((x, i) => h('li', { class: x ? '' : 'empty' }, x ? pic(x.char, INKS[i]) : h('span', { class: 'pic hole' }), h('span', { class: 'who' }, h('b', {}, x ? x.name : '空位'), h('small', {}, !x ? '不加入' : x.ai ? `電腦・${AI_LEVELS[x.level]}` : x.id === r.hostId ? '房主' : '玩家')),
@@ -143,16 +146,16 @@ function menu() {
 }
 // 地圖特殊規則目前的狀況，放在最上面那一行
 function ruleNow(v, m) {
-  const at = i => m.tiles[i].name, k = m.rule.every > 1 ? m.rule.every : 0, nx = k && v.round + k - ((v.round - 1) % k), soon = nx && nx <= v.rounds && `第 ${nx} 回合`;
-  switch (m.rule.id) {
-    case 'market': return v.market >= 0 && `夜市在${at(v.market)}`;
-    case 'bloom': return `櫻花在${GROUPS[bloomGroup(v)].map(at).join('、')}`;
+  const R = m.rule, at = i => m.tiles[i].name, k = R.every > 1 ? R.every : 0, nx = k && v.round + k - ((v.round - 1) % k), soon = nx && nx <= v.rounds && `第 ${nx} 回合`;
+  switch (R.id) {
+    case 'market': return v.market >= 0 && `${R.t}在${at(v.market)}`;
+    case 'bloom': return `${R.t}在${GROUPS[bloomGroup(v)].map(at).join('、')}`;
     case 'surge': return surge(v) > 1 && `房價 ×${surge(v).toFixed(2)}`;
-    case 'gold': return v.gold >= 0 ? `金礦在${at(v.gold)}` : soon && `${soon}有新金礦`;
-    case 'oil': return soon && `${soon}噴石油`;
+    case 'gold': return v.gold >= 0 ? `${R.t}在${at(v.gold)}` : soon && `${soon}${R.v}${R.t}`;
+    case 'oil': return soon && soon + R.v;
     case 'stock': return (v.stock ?? 1) !== 1 && `起點薪水 ×${v.stock}`;
-    case 'storm': return v.storm >= 0 && `颶風將掃過${SIDES[v.storm]}`;
-    case 'wave': return soon && `${soon}有大浪`;
+    case 'storm': return v.storm >= 0 && `${R.t}將掃過${SIDES[v.storm]}`;
+    case 'wave': return soon && soon + R.t;
   }
 }
 const states = (p, x) => [x.away ? '代打中' : !x.ai && x.id && !x.online && '離線代打', p.jail > 0 && '受困', p.fly && '可直達', p.free && '已殺價', p.cards.pass > 0 && `免費券 ${p.cards.pass}`, p.cards.half > 0 && `半價券 ${p.cards.half}`].filter(Boolean);
@@ -339,7 +342,7 @@ function tileInfo(i) {
   const v = board.v, m = MAPS[v.map], d = m.tiles[i], t = v.tiles[i];
   const txt = { start: `每次經過領 ${wan(SALARY * (v.stock ?? 1))}。經過一次之後，就能蓋旅館和飯店。`, jail: `${m.jailText}。停在這裡會受困最多 3 回合，擲出雙數或付 ${BAIL} 萬可以提早離開。`, fest: `把${m.fest}辦在自己的一塊地，過路費加倍，辦越多次倍數越高，最高 4 倍。`, station: `下一回合付 ${FARE} 萬，可以直達任何一格。`, chance: '抽一張機會卡。', tax: '繳交手上現金的 10%。' }[d.kind];
   if (txt) return h('p', {}, txt);
-  const now = [v.gold === i && '這裡有金礦，第一個停在這裡的人領獎金。', d.kind === 'city' && t?.l > 0 && t.l < 4 && Math.floor(i / 8) === v.storm && '下一回合颶風掃過，房屋會少一層。', v.fest.i === i && `${m.fest}在這裡，過路費 ×${v.fest.m}。`, v.market === i && '夜市在這裡，過路費 ×2。', t?.dark > 0 && `停電中，還有 ${t.dark} 回合收不到過路費。`].filter(Boolean).map(x => h('p', {}, x));
+  const now = [v.gold === i && `這裡有${m.rule.t}，第一個停在這裡的人領獎金。`, d.kind === 'city' && t?.l > 0 && t.l < 4 && Math.floor(i / 8) === v.storm && `下一回合${m.rule.t}掃過，房屋會少一層。`, v.fest.i === i && `${m.fest}在這裡，過路費 ×${v.fest.m}。`, v.market === i && `${m.rule.t}在這裡，過路費 ×2。`, t?.dark > 0 && `停電中，還有 ${t.dark} 回合收不到過路費。`].filter(Boolean).map(x => h('p', {}, x));
   const own = t ? h('p', {}, h('span', { style: `color:${INKS[t.o]}` }, MARKS[t.o]), ` ${v.players[t.o].name} 的${d.kind === 'city' ? LEVEL_NAMES[t.l] : '景點'}，過路費 ${wan(toll(v, i))}。`) : h('p', {}, '還沒有主人。');
   if (d.kind === 'resort') return h('div', {}, own, ...now, h('p', {}, `售價 ${wan(landPrice(v, i))}。同一人擁有的景點越多，過路費越高；四個全拿直接獲勝。`));
   return h('div', {}, own, ...now, h('p', {}, h('span', { class: 'dot', style: `background:${GROUP_COLORS[d.group]}` }), `同色組：${GROUPS[d.group].map(k => m.tiles[k].name).join('、')}，湊齊後過路費加倍。`),
@@ -390,11 +393,12 @@ function sheet(title, ...kids) {
 }
 function confirmLeave() { sheet('離開這一局？', h('p', {}, room.code ? '離開後由電腦接手你的位置，用同一個房號可以再回來。' : '這局進度不會保留。'), h('div', { class: 'row' }, btn('離開', () => { closeSheet(); home(); }, 'main'), btn('繼續玩', closeSheet))); }
 function help() {
+  const here = MAPS[board?.v.map || room?.cfg.map || prefs.map];
   sheet('怎麼玩', h('div', { class: 'help' },
     h('p', {}, '擲骰前進，停在沒人的城市就能買下來蓋房子。別人踩到要付過路費，付完還可以加價收購那座城市。'),
     h('h3', {}, '獲勝方法'), h('ul', {}, ['對手全部破產', '獨佔棋盤的任一整排', '集滿四個景點', '湊滿三個完整色組', '回合結束時總資產最高'].map(x => h('li', {}, x))),
     h('h3', {}, '小技巧'), h('ul', {}, [`擲骰前選力道，${LUCK * 100}% 機率落在你要的範圍。`, '蓋到飯店後再踩一次，就能蓋不會被收購的地標。', '每回合恢復 1 點體力，付過路費再多 1 點，存夠就能放技能。', '擲出雙數可以再擲一次，連三次會受困。', '先走的人先挑地，所以第二位起手有 1 張半價券，第三、四位有 2 張。', '輪到你時，棋盤上的 2 到 12 就是各點數會停的格子：紅底方塊要付過路費，黃色是目前力道瞄準的範圍。', '可以用鍵盤玩：Enter 或空白鍵擲骰，數字鍵選選項，Esc 取消或關閉視窗。', '過路費以總造價計算：空地 40%、民宿 55%、旅館 70%、飯店 85%、地標 100%。', '最後 5 回合是末班車，過路費 ×1.5。'].map(x => h('li', {}, x))),
-    h('h3', {}, '各地規則'), h('ul', {}, MAP_IDS.map(id => h('li', {}, h('b', {}, `${MAPS[id].name}・${MAPS[id].rule.name}：`), MAPS[id].rule.desc))),
+    h('h3', {}, '地圖規則'), h('p', {}, h('b', {}, `${here.name}・${here.rule.name}：`), here.rule.desc), h('p', {}, '每張地圖都有自己的規則，選地圖時會寫在下面。'),
     h('h3', {}, '角色技能'), CHARS.map(c => h('div', { class: 'hc' }, pic(c.id), h('div', {}, h('b', {}, c.name), skillRows(c))))));
 }
 

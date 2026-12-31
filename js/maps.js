@@ -1,6 +1,10 @@
-// 地圖資料。盤面格局共用，城市、地標、特殊規則各自不同；規則的效果寫在 engine.js，用 rule.id 對應，rule.every 是每幾回合發生一次。
+// 地圖資料。盤面格局共用，城市、地標、特殊規則各自不同；規則的文字在 map-kit.js，效果在 engine.js，用 rule.id 對應。
 // 金額單位一律是「萬」。
-import { US } from './maps-us.js';
+import { rule } from './map-kit.js';
+import { WEST } from './maps-west.js';
+import { MIDWEST } from './maps-midwest.js';
+import { SOUTH } from './maps-south.js';
+import { NORTHEAST } from './maps-northeast.js';
 
 export const N = 32;
 export const CORNER = { START: 0, JAIL: 8, FEST: 16, STATION: 24 };
@@ -23,7 +27,7 @@ const RAW = {
   tw: {
     name: '台灣', sub: '環島鐵路',
     jail: '颱風天', jailText: '颱風來了，列車停駛', fest: '元宵燈會', station: '高鐵站',
-    rule: { id: 'market', every: 3, name: '夜市開張', desc: '每 3 回合，夜市會移到一座有主人的城市，過路費 ×2。' },
+    rule: rule('market', '夜市開張', '夜市'),
     theme: { bg: '#0e5a57', bg2: '#0a4644', sea: '#cfe8e2', land: '#7dbd9a', edge: '#4d9474', accent: '#ffcf4a' },
     cities: [
       ['馬祖', 26.16, 119.95, '芹壁聚落'], ['金門', 24.44, 118.33, '莒光樓'],
@@ -46,7 +50,7 @@ const RAW = {
   jp: {
     name: '日本', sub: '列島縱貫',
     jail: '大雪封路', jailText: '大雪封路，列車停駛', fest: '夏日祭典', station: '新幹線',
-    rule: { id: 'bloom', every: 1, name: '櫻花前線', desc: '櫻花每回合往下一個色組移動，盛開中的城市過路費 ×1.5。' },
+    rule: rule('bloom', '櫻花前線', '櫻花'),
     theme: { bg: '#2b3a75', bg2: '#202c5c', sea: '#dbe2f4', land: '#96a6d8', edge: '#6779b8', accent: '#ff9fc0' },
     cities: [
       ['釧路', 42.98, 144.38, '釧路濕原'], ['函館', 41.77, 140.73, '五稜郭'],
@@ -69,7 +73,7 @@ const RAW = {
   kr: {
     name: '韓國', sub: '半島特急',
     jail: '寒流來襲', jailText: '寒流來襲，列車停駛', fest: '燈節', station: 'KTX 站',
-    rule: { id: 'surge', every: 4, name: '房市狂飆', desc: '每 4 回合房市上漲一次，所有地價與過路費 +15%。' },
+    rule: rule('surge', '房市狂飆', '房市'),
     theme: { bg: '#85302f', bg2: '#6a2425', sea: '#dcebe4', land: '#5fa58c', edge: '#3a7a64', accent: '#7fe0bd' },
     cities: [
       ['木浦', 34.81, 126.39, '儒達山'], ['麗水', 34.76, 127.66, '突山大橋'],
@@ -109,9 +113,11 @@ function build(id, raw) {
   return { id, ...raw, tiles };
 }
 
-export const MAPS = Object.fromEntries(Object.entries({ ...RAW, ...US }).map(([id, raw]) => [id, build(id, raw)]));
+// 選地圖時的分頁，美國照普查局的四大區
+const AREAS = [['asia', '亞洲', RAW], ['west', '美西', WEST], ['midwest', '中西部', MIDWEST], ['south', '美南', SOUTH], ['northeast', '東北部', NORTHEAST]];
+export const MAPS = Object.fromEntries(AREAS.flatMap(([, , list]) => Object.entries(list)).map(([id, raw]) => [id, build(id, raw)]));
 export const MAP_IDS = Object.keys(MAPS);
-export const REGIONS = [{ id: 'asia', name: '亞洲', maps: Object.keys(RAW) }, { id: 'us', name: '美國', maps: Object.keys(US) }];
+export const REGIONS = AREAS.map(([id, name, list]) => ({ id, name, maps: Object.keys(list) }));
 
 const own = LAYOUT.map((k, i) => [k, i]).filter(([k]) => k[0] === 'c' && k !== 'chance' || k === 'r');
 export const PROPS = own.map(([, i]) => i);

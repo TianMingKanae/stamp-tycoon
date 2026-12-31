@@ -23,7 +23,7 @@ test('每張地圖格局完整，名稱不重複，都有地圖座標與特殊�
     for (const i of PROPS) { assert.ok(m.tiles[i].name && GEO[m.id].pins[i]); if (m.tiles[i].kind === 'city') assert.ok(m.tiles[i].mark); }
   }
   assert.deepEqual(REGIONS.flatMap(r => r.maps).sort(), [...MAP_IDS].sort(), '選單分區剛好涵蓋所有地圖');
-  assert.equal(new Set(MAP_IDS.map(id => MAPS[id].rule.id)).size, MAP_IDS.length); assert.deepEqual(new Set(MAP_IDS.map(id => MAPS[id].rule.id)), new Set(RULES));
+  assert.equal(MAP_IDS.length, 53, '三個國家加美國 50 州'); assert.deepEqual(new Set(MAP_IDS.map(id => MAPS[id].rule.id)), new Set(RULES));
   LINES.forEach((ln, k) => ln.forEach(i => MAP_IDS.forEach(id => { const x = MAPS[id].tiles[i].name; assert.ok([...x].length <= (k % 2 ? 5 : 3), `${id} ${x} 太長，格子放不下`); })));
   assert.equal(GROUPS.flat().length + RESORTS.length, 23);
   assert.equal(LINES.flat().length, 23);
@@ -251,4 +251,19 @@ test('強敵明顯勝過輕鬆', () => {
 });
 test('每張地圖的規則週期和說明文字一致', () => {
   for (const m of Object.values(MAPS)) assert.ok(m.rule.desc.includes(m.rule.every === 1 ? '每回合' : `每 ${m.rule.every} 回合`), m.name);
+});
+test('每張地圖的文字都放得下，顏色看得清楚，圖釘都在圖上', () => {
+  const lum = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const len = x => [...x.replace(/[ -~]+/g, w => '字'.repeat(Math.ceil(w.length / 2)))].length;
+  for (const m of Object.values(MAPS)) {
+    const say = x => `${m.name} ${x}`, { id, t, v } = m.rule;
+    for (const x of [m.name, m.sub, m.jail, m.fest, m.station]) assert.ok(x && len(x) <= 5, say(x));
+    if (['market', 'bloom', 'gold', 'storm'].includes(id)) assert.ok(len(t) <= 3, say(t));
+    if (['gold', 'oil', 'wave'].includes(id)) assert.ok(v, say('少了動作'));
+    assert.ok(!m.rule.desc.includes('undefined'), say('規則文字'));
+    assert.ok(1.05 / (lum(m.theme.bg) + 0.05) >= 4.5, say('底色太淺')); assert.ok((lum(m.theme.accent) + 0.05) / (lum(m.theme.bg) + 0.05) >= 3, say('強調色不明顯'));
+    for (const k of ['gift', 'fine', 'birthday', 'repair', 'quake', 'energy', 'upgrade']) { const c = m.cards[k]; assert.ok(c?.length === 2 && c.every(x => x && !x.includes('undefined')), say(k)); assert.ok(len(c[0]) <= 10 && len(c[1]) <= 32, say(c.join())); }
+    const marks = m.tiles.filter(d => d.kind === 'city').map(d => d.mark); assert.equal(new Set(marks).size, 19, say('地標重複')); for (const x of marks) assert.ok(len(x) <= 9, say(x));
+    for (const [x, y] of Object.values(GEO[m.id].pins)) assert.ok(x >= 0 && y >= 0 && x <= 600 && y <= 600, say('圖釘跑出去')); assert.match(GEO[m.id].d, /^M[-\d Mlz]+z$/);
+  }
 });
